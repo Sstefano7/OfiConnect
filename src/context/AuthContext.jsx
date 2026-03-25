@@ -106,7 +106,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (email, password) => {
-    setLoading(true);
+    // Do NOT touch global loading here - that would hide the login page while submitting.
+    // LoginPage.jsx manages its own localLoading state.
     setError(null);
     try {
       const { error } = await supabase.auth.signInWithPassword({
@@ -117,12 +118,12 @@ export function AuthProvider({ children }) {
       if (error) throw error;
       return true;
     } catch (err) {
-      setError(err.message === 'Invalid login credentials' 
-        ? 'Credenciales incorrectas. Verificá tu email y contraseña.' 
-        : err.message);
+      setError(
+        err.message === 'Invalid login credentials'
+          ? 'Credenciales incorrectas. Verificá tu email y contraseña.'
+          : err.message
+      );
       return false;
-    } finally {
-      setLoading(false);
     }
   }, []);
 
@@ -175,11 +176,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    setLoading(true);
     await supabase.auth.signOut();
-    setUser(null);
+    // onAuthStateChange will fire and set user to null
     setError(null);
-    setLoading(false);
   }, []);
 
   const updateUser = useCallback(async (updates) => {

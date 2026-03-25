@@ -16,12 +16,7 @@ export default function LoginPage() {
     clearError();
     setLocalLoading(true);
     try {
-      // Timeout de 10 segundos para detectar si Supabase no responde
-      const loginPromise = login(email, password);
-      const timeout = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('El servidor tardó demasiado. Verificá tu conexión e intentá de nuevo.')), 10000)
-      );
-      const success = await Promise.race([loginPromise, timeout]);
+      const success = await login(email, password);
       if (success) navigate('/');
     } catch (err) {
       setLocalError(err.message);
