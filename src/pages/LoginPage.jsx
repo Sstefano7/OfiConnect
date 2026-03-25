@@ -5,17 +5,22 @@ import { useAuth } from '../context/AuthContext';
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const { login, loginWithGoogle, loading, error, clearError } = useAuth();
+  const [localLoading, setLocalLoading] = useState(false);
+  const { login, loginWithGoogle, error, clearError } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLocalLoading(true);
     const success = await login(email, password);
+    setLocalLoading(false);
     if (success) navigate('/');
   };
 
   const handleGoogle = async () => {
+    setLocalLoading(true);
     const success = await loginWithGoogle();
+    setLocalLoading(false);
     if (success) navigate('/');
   };
 
@@ -67,9 +72,9 @@ export default function LoginPage() {
             id="login-submit"
             type="submit"
             className="btn btn-primary btn-block btn-lg"
-            disabled={loading}
+            disabled={localLoading}
           >
-            {loading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }}></span> : 'Iniciar Sesión'}
+            {localLoading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }}></span> : 'Iniciar Sesión'}
           </button>
         </form>
 
@@ -79,7 +84,7 @@ export default function LoginPage() {
           id="login-google"
           className="google-btn"
           onClick={handleGoogle}
-          disabled={loading}
+          disabled={localLoading}
         >
           <svg width="20" height="20" viewBox="0 0 24 24">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
