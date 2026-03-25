@@ -1,96 +1,102 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { providers } from '../data/mockData';
+
+const PROVIDER_RESPONSES = [
+  '¡Hola! Gracias por contactarme. ¿En qué puedo ayudarte?',
+  'Claro, puedo ir a ver eso. ¿Me pasás la dirección?',
+  'Perfecto, lo tengo anotado. Te confirmo en un momento.',
+  '¡Dale! Llego en unos 30 minutos aproximadamente.',
+  'El presupuesto depende del trabajo. ¿Me podés enviar una foto?',
+  'Sí, tengo disponibilidad. ¿A qué hora te viene bien?',
+];
 
 export default function ChatPage() {
   const { providerId } = useParams();
   const navigate = useNavigate();
-  const [activeChat, setActiveChat] = useState(null);
+  const [activeChatId, setActiveChatId] = useState(null);
   const [chats, setChats] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const messagesEndRef = useRef(null);
 
+  // Derive active chat from chats list to always have fresh data
+  const activeChat = chats.find(c => c.id === activeChatId) || null;
+
+  // Open or create a chat when navigating with providerId
   useEffect(() => {
-    if (providerId) {
-      const existing = chats.find(c => c.provider_id === parseInt(providerId));
+    if (!providerId) return;
+    const pid = parseInt(providerId);
+
+    setChats(prev => {
+      const existing = prev.find(c => c.provider_id === pid);
       if (existing) {
-        setActiveChat(existing);
-      } else {
-        const provider = providers.find(p => p.id === parseInt(providerId));
-        if (provider) {
-          const newChat = {
-            id: Date.now(),
-            provider_id: provider.id,
-            provider_name: provider.full_name,
-            provider_category: provider.category_name,
-            last_message: '',
-            timestamp: 'Ahora',
-            unread: 0,
-            messages: []
-          };
-          setChats(prev => [newChat, ...prev]);
-          setActiveChat(newChat);
-        }
+        setActiveChatId(existing.id);
+        return prev;
       }
-    }
+      const provider = providers.find(p => p.id === pid);
+      if (!provider) return prev;
+      const newChat = {
+        id: Date.now(),
+        provider_id: provider.id,
+        provider_name: provider.full_name,
+        provider_category: provider.category_name,
+        last_message: '',
+        timestamp: 'Ahora',
+        unread: 0,
+        messages: [],
+      };
+      setActiveChatId(newChat.id);
+      return [newChat, ...prev];
+    });
   }, [providerId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeChat?.messages]);
+  }, [activeChat?.messages?.length]);
 
-  const handleSend = (e) => {
+  const handleSend = useCallback((e) => {
     e.preventDefault();
-    if (!newMessage.trim() || !activeChat) return;
+    if (!newMessage.trim() || !activeChatId) return;
 
+    const msgText = newMessage.trim();
     const msg = {
       id: Date.now(),
       sender: 'client',
-      text: newMessage,
-      time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+      text: msgText,
+      time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
     };
 
-    const updatedChat = {
-      ...activeChat,
-      messages: [...activeChat.messages, msg],
-      last_message: newMessage,
-      timestamp: 'Ahora'
-    };
-
-    setActiveChat(updatedChat);
-    setChats(prev => prev.map(c => c.id === updatedChat.id ? updatedChat : c));
+    // Add client message
+    setChats(prev => prev.map(c => {
+      if (c.id !== activeChatId) return c;
+      return { ...c, messages: [...c.messages, msg], last_message: msgText, timestamp: 'Ahora' };
+    }));
     setNewMessage('');
 
-    // Simulate provider response
+    // Simulate provider response using functional updater to get fresh state
     setTimeout(() => {
-      const responses = [
-        '¡Hola! Gracias por contactarme. ¿En qué puedo ayudarte?',
-        'Claro, puedo ir a ver eso. ¿Me pasás la dirección?',
-        'Perfecto, lo tengo anotado. Te confirmo en un momento.',
-        '¡Dale! Llego en unos 30 minutos aproximadamente.',
-        'El presupuesto depende del trabajo. ¿Me podés enviar una foto?'
-      ];
       const response = {
         id: Date.now() + 1,
         sender: 'provider',
-        text: responses[Math.floor(Math.random() * responses.length)],
-        time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+        text: PROVIDER_RESPONSES[Math.floor(Math.random() * PROVIDER_RESPONSES.length)],
+        time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
       };
-
-      const updatedWithResponse = {
-        ...updatedChat,
-        messages: [...updatedChat.messages, msg, response],
-        last_message: response.text,
-      };
-
-      setActiveChat(updatedWithResponse);
-      setChats(prev => prev.map(c => c.id === updatedWithResponse.id ? updatedWithResponse : c));
+      setChats(prev => prev.map(c => {
+        if (c.id !== activeChatId) return c;
+        return { ...c, messages: [...c.messages, response], last_message: response.text };
+      }));
     }, 1500);
+  }, [newMessage, activeChatId]);
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      handleSend(e);
+    }
   };
 
   const initials = (name) => name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?';
 
-  // Chat list view (no active chat)
+  // ─── Chat list view ────────────────────────────────────────────────
   if (!activeChat) {
     return (
       <div style={{ maxWidth: 700, margin: '0 auto' }}>
@@ -113,7 +119,7 @@ export default function ChatPage() {
               <div
                 key={chat.id}
                 className="chat-list-item"
-                onClick={() => { setActiveChat(chat); navigate(`/chat/${chat.provider_id}`, { replace: true }); }}
+                onClick={() => { setActiveChatId(chat.id); navigate(`/chat/${chat.provider_id}`, { replace: true }); }}
               >
                 <div className="chat-list-avatar">
                   {initials(chat.provider_name)}
@@ -136,12 +142,12 @@ export default function ChatPage() {
     );
   }
 
-  // Active chat view
+  // ─── Active chat view ──────────────────────────────────────────────
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)', maxWidth: 800, margin: '0 auto' }}>
       {/* Chat header */}
       <div className="page-header">
-        <button className="back-btn" onClick={() => { setActiveChat(null); navigate('/chat', { replace: true }); }}>←</button>
+        <button className="back-btn" onClick={() => { setActiveChatId(null); navigate('/chat', { replace: true }); }}>←</button>
         <div className="chat-list-avatar" style={{ width: 36, height: 36, fontSize: '0.9rem' }}>
           {initials(activeChat.provider_name)}
         </div>
@@ -187,6 +193,7 @@ export default function ChatPage() {
           placeholder="Escribí un mensaje..."
           value={newMessage}
           onChange={(e) => setNewMessage(e.target.value)}
+          onKeyDown={handleKeyDown}
           autoFocus
         />
         <button type="submit" className="btn btn-primary btn-sm" disabled={!newMessage.trim()}>

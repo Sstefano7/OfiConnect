@@ -21,8 +21,9 @@ export default function ProviderDashboard() {
     phone: '',
     is_available: true,
     coverage_radius: 5,
-    lat: -34.6037,
-    lng: -58.3816,
+    lat: user?.user_metadata?.lat || -34.6037,
+    lng: user?.user_metadata?.lng || -58.3816,
+    address: '', // Ubicación textual (Ciudad, Barrio)
     photos: [],
     rating: 0,
     review_count: 0,
@@ -31,6 +32,7 @@ export default function ProviderDashboard() {
 
   const [formData, setFormData] = useState({ ...profile });
   const [loading, setLoading] = useState(true);
+  const [isGeocoding, setIsGeocoding] = useState(false);
 
   useEffect(() => {
     const fetchProviderData = async () => {
@@ -56,6 +58,7 @@ export default function ProviderDashboard() {
             coverage_radius: data.coverage_radius || 5,
             lat: data.lat || -34.6037,
             lng: data.lng || -58.3816,
+            address: '',
             photos: data.photos || [],
             rating: data.rating || 0,
             review_count: data.review_count || 0,
@@ -73,6 +76,28 @@ export default function ProviderDashboard() {
     fetchProviderData();
   }, [user]);
 
+  // Reverse geocoding on load if we have lat/lng
+  useEffect(() => {
+    if (!profile.lat || !profile.lng || profile.address) return;
+    
+    const fetchAddress = async () => {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${profile.lat}&lon=${profile.lng}&zoom=14`);
+        const data = await res.json();
+        if (data && data.display_name) {
+          // Extraer la ciudad/barrio para mostrarlo más limpio
+          const addr = data.address;
+          const shortAddress = addr.city || addr.town || addr.village || addr.suburb || data.display_name.split(',')[0];
+          setProfile(prev => ({ ...prev, address: shortAddress }));
+          setFormData(prev => ({ ...prev, address: shortAddress }));
+        }
+      } catch (err) {
+        console.error('Error reverse geocoding:', err);
+      }
+    };
+    fetchAddress();
+  }, [profile.lat, profile.lng]);
+
   const handleChange = (e) => {
     const { name, value, type } = e.target;
     setFormData(prev => ({
@@ -89,6 +114,28 @@ export default function ProviderDashboard() {
       category_id: catId,
       category_name: cat?.name || ''
     }));
+  };
+
+  const handleGeocode = async () => {
+    if (!formData.address.trim()) return;
+    setIsGeocoding(true);
+    try {
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(formData.address + ', Argentina')}&limit=1`);
+      const data = await res.json();
+      if (data && data.length > 0) {
+        const newLat = parseFloat(data[0].lat);
+        const newLng = parseFloat(data[0].lon);
+        setFormData(prev => ({ ...prev, lat: newLat, lng: newLng }));
+        showNotification('📍 Ubicación encontrada en el mapa');
+      } else {
+        showNotification('⚠️ No se encontró la ubicación exacta');
+      }
+    } catch (err) {
+      console.error('Error geocoding:', err);
+      showNotification('❌ Error al buscar la ubicación');
+    } finally {
+      setIsGeocoding(false);
+    }
   };
 
   const handleToggleAvailability = () => {
@@ -115,6 +162,8 @@ export default function ProviderDashboard() {
         experience_years: formData.experience_years,
         phone: formData.phone,
         coverage_radius: formData.coverage_radius,
+        lat: formData.lat,
+        lng: formData.lng,
         photos: formData.photos,
         is_available: formData.is_available
       }).eq('id', user.id);
@@ -395,6 +444,34 @@ export default function ProviderDashboard() {
                   max={50}
                 />
               </div>
+
+              <div className="form-group" style={{ gridColumn: '1 / -1' }}>
+                <label className="form-label">Ubicación (Ciudad o Barrio)</label>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    type="text"
+                    name="address"
+                    className="form-input"
+                    value={formData.address}
+                    onChange={handleChange}
+                    onBlur={handleGeocode}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleGeocode(); } }}
+                    placeholder="Ej: Palermo, Capital Federal"
+                  />
+                  <button 
+                    type="button" 
+                    className="btn btn-secondary" 
+                    onClick={handleGeocode}
+                    disabled={isGeocoding || !formData.address}
+                    title="Buscar coordenadas"
+                  >
+                    {isGeocoding ? '⏳' : '📍 Ubicar'}
+                  </button>
+                </div>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: '4px' }}>
+                  Ingresá tu zona para mostrarte en el mapa. Tus coordenadas (Lat: {formData.lat.toFixed(4)}, Lng: {formData.lng.toFixed(4)}) se usarán para calcular tu radio de cobertura.
+                </p>
+              </div>
             </div>
           </div>
 
@@ -597,6 +674,9 @@ export default function ProviderDashboard() {
           {/* Location */}
           <div className="card" style={{ padding: 'var(--space-xl)' }}>
             <h3 style={{ marginBottom: 'var(--space-md)' }}>📍 Ubicación y cobertura</h3>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-md)' }}>
+              Zona principal: <strong>{profile.address || 'Ubicación no especificada'}</strong> (Radio de cobertura: {profile.coverage_radius} km)
+            </p>
             <MapView 
               providers={[{
                 ...profile,
@@ -606,6 +686,7 @@ export default function ProviderDashboard() {
                 review_count: profile.review_count,
               }]} 
               height="250px" 
+              center={[profile.lat, profile.lng]}
             />
           </div>
         </>

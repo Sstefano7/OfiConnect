@@ -53,6 +53,7 @@ export default function SearchPage() {
             review_count: p.review_count,
             lat: p.lat,
             lng: p.lng,
+            coverage_radius: p.coverage_radius || 5, // Valor por defecto si no tienen
             distance: (Math.random() * 4 + 0.5).toFixed(1) // Distancia simulada
           }));
           setProviders(formatted);
