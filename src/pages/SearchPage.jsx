@@ -28,6 +28,10 @@ export default function SearchPage() {
             profiles (full_name, avatar_url),
             categories (name, color, icon)
           `)
+          .not('description', 'is', null)
+          .neq('description', '')
+          .not('phone', 'is', null)
+          .neq('phone', '')
         ]);
 
         if (catRes.data) {

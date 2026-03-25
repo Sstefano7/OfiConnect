@@ -110,14 +110,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async (data) => {
-    setLoading(true);
     setError(null);
     try {
       if (data.password.length < 6) {
         throw new Error('La contraseña debe tener al menos 6 caracteres.');
       }
 
-      const { error } = await supabase.auth.signUp({
+      const { data: signUpData, error } = await supabase.auth.signUp({
         email: data.email,
         password: data.password,
         options: {
@@ -134,12 +133,13 @@ export function AuthProvider({ children }) {
         }
         throw error;
       }
-      return true;
+
+      // If email confirmation is required, signUpData.session will be null
+      const needsConfirmation = !signUpData?.session;
+      return { success: true, needsConfirmation };
     } catch (err) {
       setError(err.message);
-      return false;
-    } finally {
-      setLoading(false);
+      return { success: false };
     }
   }, []);
 

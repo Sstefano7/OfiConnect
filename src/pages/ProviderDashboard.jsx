@@ -115,7 +115,8 @@ export default function ProviderDashboard() {
         experience_years: formData.experience_years,
         phone: formData.phone,
         coverage_radius: formData.coverage_radius,
-        photos: formData.photos
+        photos: formData.photos,
+        is_available: formData.is_available
       }).eq('id', user.id);
       
       setProfile({ ...formData });
@@ -241,9 +242,9 @@ export default function ProviderDashboard() {
         }}>
           <span>⚠️</span>
           <div>
-            <strong>Perfil incompleto</strong>
+            <strong>Perfil incompleto — no sos visible para los clientes</strong>
             <p style={{ fontSize: '0.85rem', marginTop: '4px', color: 'var(--text-secondary)' }}>
-              Completá tu descripción, teléfono y categoría para ser visible en las búsquedas.
+              Completá tu <strong>descripción</strong>, <strong>teléfono</strong> y <strong>categoría</strong> para aparecer en las búsquedas.
             </p>
           </div>
         </div>
@@ -340,10 +341,20 @@ export default function ProviderDashboard() {
                 onChange={handleChange}
                 placeholder="Describí tu experiencia, especialidades y servicios que ofrecés..."
                 style={{ resize: 'vertical' }}
+                maxLength={500}
               ></textarea>
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: '4px' }}>
-                Tip: Sé específico sobre tus especialidades para que los clientes te encuentren más fácil.
-              </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '4px' }}>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
+                  Tip: Sé específico sobre tus especialidades para que los clientes te encuentren más fácil.
+                </p>
+                <span style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  color: formData.description.length >= 480 ? 'var(--red)' : formData.description.length >= 400 ? 'var(--yellow)' : 'var(--text-tertiary)'
+                }}>
+                  {formData.description.length}/500
+                </span>
+              </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-md)' }}>

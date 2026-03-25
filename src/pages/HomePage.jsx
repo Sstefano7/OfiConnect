@@ -27,6 +27,10 @@ export default function HomePage() {
               categories (name, color, icon)
             `)
             .eq('is_available', true)
+            .not('description', 'is', null)
+            .neq('description', '')
+            .not('phone', 'is', null)
+            .neq('phone', '')
             .order('rating', { ascending: false })
             .limit(6)
         ]);

@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { mockChats, providers } from '../data/mockData';
+import { providers } from '../data/mockData';
 
 export default function ChatPage() {
   const { providerId } = useParams();
   const navigate = useNavigate();
   const [activeChat, setActiveChat] = useState(null);
-  const [chats, setChats] = useState(mockChats);
+  const [chats, setChats] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const messagesEndRef = useRef(null);
 

@@ -9,7 +9,11 @@ export default function RegisterPage() {
     password: '',
     user_type: 'client'
   });
-  const { register, loading, error, clearError } = useAuth();
+  const [localLoading, setLocalLoading] = useState(false);
+  const [localError, setLocalError] = useState(null);
+  const [successMessage, setSuccessMessage] = useState(null);
+
+  const { register, error, clearError } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e) => {
@@ -18,11 +22,67 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const success = await register(formData);
-    if (success) {
-      navigate(formData.user_type === 'provider' ? '/mi-perfil' : '/');
+    setLocalError(null);
+    clearError();
+    setSuccessMessage(null);
+    setLocalLoading(true);
+
+    try {
+      const result = await register(formData);
+
+      if (result?.success) {
+        if (result.needsConfirmation) {
+          // Email confirmation required — don't navigate, show a message
+          setSuccessMessage(
+            '¡Cuenta creada! Revisá tu correo y hacé clic en el enlace de confirmación para activar tu cuenta.'
+          );
+        } else {
+          // Auto-confirmed (email confirm disabled in Supabase) — navigate immediately
+          navigate(formData.user_type === 'provider' ? '/mi-perfil' : '/');
+        }
+      } else {
+        setLocalError(error || 'Ocurrió un error al crear la cuenta.');
+      }
+    } catch (err) {
+      setLocalError(err.message);
+    } finally {
+      setLocalLoading(false);
     }
   };
+
+  // If registration succeeded and needs email confirmation, show success screen
+  if (successMessage) {
+    return (
+      <div className="auth-page">
+        <div className="auth-card">
+          <div className="auth-logo">
+            <div className="logo-icon">✅</div>
+            <h1>Ofi<span className="text-gradient">Connect</span></h1>
+            <p>Verificá tu correo</p>
+          </div>
+          <div style={{
+            background: 'var(--green-10, rgba(34,197,94,0.1))',
+            border: '1px solid var(--green, #22c55e)',
+            borderRadius: 'var(--radius-md)',
+            padding: 'var(--space-lg)',
+            textAlign: 'center',
+            color: 'var(--text-primary)',
+            lineHeight: 1.6,
+            marginBottom: 'var(--space-lg)'
+          }}>
+            <span style={{ fontSize: '2rem', display: 'block', marginBottom: '12px' }}>📧</span>
+            <strong>¡Registración exitosa!</strong>
+            <p style={{ marginTop: '8px', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+              {successMessage}
+            </p>
+          </div>
+          <div className="auth-footer">
+            ¿Ya confirmaste? <Link to="/login">Iniciá Sesión</Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="auth-page">
@@ -33,11 +93,11 @@ export default function RegisterPage() {
           <p>Creá tu cuenta en segundos</p>
         </div>
 
-        {error && (
+        {(localError || error) && (
           <div className="error-alert">
             <span>⚠️</span>
-            <span>{error}</span>
-            <button onClick={clearError} style={{ marginLeft: 'auto', opacity: 0.7 }}>✕</button>
+            <span>{localError || error}</span>
+            <button onClick={() => { setLocalError(null); clearError(); }} style={{ marginLeft: 'auto', opacity: 0.7 }}>✕</button>
           </div>
         )}
 
@@ -111,9 +171,9 @@ export default function RegisterPage() {
             id="register-submit"
             type="submit"
             className="btn btn-primary btn-block btn-lg"
-            disabled={loading}
+            disabled={localLoading}
           >
-            {loading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }}></span> : 'Crear Cuenta'}
+            {localLoading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }}></span> : 'Crear Cuenta'}
           </button>
         </form>
 
