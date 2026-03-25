@@ -10,16 +10,35 @@ import ChatPage from './pages/ChatPage';
 import ProviderDashboard from './pages/ProviderDashboard';
 
 function ProtectedRoute({ children }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
+      </div>
+    );
+  }
+  
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }
 
 function PublicRoute({ children }) {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+        <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
+      </div>
+    );
+  }
+
   if (user) return <Navigate to="/" replace />;
   return children;
 }
+
 
 function AppRoutes() {
   return (
