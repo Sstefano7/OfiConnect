@@ -46,31 +46,45 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const initializeAuth = async () => {
       setLoading(true);
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (session?.user) {
-        const profile = await getProfile(session.user);
-        setUser(profile);
-      } else {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        
+        if (error) throw error;
+
+        if (data?.session?.user) {
+          const profile = await getProfile(data.session.user);
+          setUser(profile);
+        } else {
+          setUser(null);
+        }
+      } catch (err) {
+        console.error('Auth Init Error:', err);
         setUser(null);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     };
 
     initializeAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session?.user) {
-        const profile = await getProfile(session.user);
-        setUser(profile);
-      } else {
-        setUser(null);
+      try {
+        if (session?.user) {
+          const profile = await getProfile(session.user);
+          // Only update if it's different to prevent loops, though React handles basic equality
+          setUser(profile);
+        } else {
+          setUser(null);
+        }
+      } catch (err) {
+        console.error('Auth State Change Error:', err);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => {
-      subscription.unsubscribe();
+      subscription?.unsubscribe();
     };
   }, []);
 
