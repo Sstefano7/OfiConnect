@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseConfigured } from '../lib/supabase';
 
 const AuthContext = createContext(null);
 
@@ -44,8 +44,24 @@ export function AuthProvider({ children }) {
 
   // Check initial session & subscribe to auth changes
   useEffect(() => {
+    // If Supabase is not configured, skip auth and let user see the login page
+    if (!supabaseConfigured) {
+      console.warn('⚠️ Supabase no configurado. Saltando autenticación.');
+      setLoading(false);
+      return;
+    }
+
+    let authTimeout;
+
     const initializeAuth = async () => {
       setLoading(true);
+
+      // Safety timeout: if getSession() hangs for more than 5 seconds, stop loading
+      authTimeout = setTimeout(() => {
+        console.warn('⚠️ Auth initialization timed out after 5s');
+        setLoading(false);
+      }, 5000);
+
       try {
         const { data, error } = await supabase.auth.getSession();
         
@@ -61,6 +77,7 @@ export function AuthProvider({ children }) {
         console.error('Auth Init Error:', err);
         setUser(null);
       } finally {
+        clearTimeout(authTimeout);
         setLoading(false);
       }
     };
@@ -71,7 +88,6 @@ export function AuthProvider({ children }) {
       try {
         if (session?.user) {
           const profile = await getProfile(session.user);
-          // Only update if it's different to prevent loops, though React handles basic equality
           setUser(profile);
         } else {
           setUser(null);
@@ -84,6 +100,7 @@ export function AuthProvider({ children }) {
     });
 
     return () => {
+      clearTimeout(authTimeout);
       subscription?.unsubscribe();
     };
   }, []);
