@@ -6,8 +6,8 @@ export default function Layout() {
   const navigate = useNavigate();
   const isProvider = user?.user_type === 'provider';
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login');
   };
 
