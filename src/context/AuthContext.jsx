@@ -1,0 +1,186 @@
+import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { supabase } from '../lib/supabase';
+
+const AuthContext = createContext(null);
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  // Fetch complete user profile from the database
+  const getProfile = async (sessionUser) => {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', sessionUser.id)
+        .single();
+
+      if (error) {
+        console.error('Error fetching profile:', error);
+        // Fallback to metadata if profile row isn't ready yet (e.g. right after signup before trigger finishes)
+        return {
+          id: sessionUser.id,
+          email: sessionUser.email,
+          full_name: sessionUser.user_metadata?.full_name || 'Usuario',
+          user_type: sessionUser.user_metadata?.user_type || 'client',
+          avatar_url: null
+        };
+      }
+
+      return {
+        id: sessionUser.id,
+        email: sessionUser.email,
+        full_name: data.full_name,
+        user_type: data.user_type,
+        avatar_url: data.avatar_url
+      };
+    } catch (err) {
+      console.error('Exception fetching profile:', err);
+      return null;
+    }
+  };
+
+  // Check initial session & subscribe to auth changes
+  useEffect(() => {
+    const initializeAuth = async () => {
+      setLoading(true);
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      if (session?.user) {
+        const profile = await getProfile(session.user);
+        setUser(profile);
+      } else {
+        setUser(null);
+      }
+      setLoading(false);
+    };
+
+    initializeAuth();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (session?.user) {
+        const profile = await getProfile(session.user);
+        setUser(profile);
+      } else {
+        setUser(null);
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const login = useCallback(async (email, password) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      setError(err.message === 'Invalid login credentials' 
+        ? 'Credenciales incorrectas. Verificá tu email y contraseña.' 
+        : err.message);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loginWithGoogle = useCallback(async () => {
+    setError(null);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+      });
+      if (error) throw error;
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    }
+  }, []);
+
+  const register = useCallback(async (data) => {
+    setLoading(true);
+    setError(null);
+    try {
+      if (data.password.length < 6) {
+        throw new Error('La contraseña debe tener al menos 6 caracteres.');
+      }
+
+      const { error } = await supabase.auth.signUp({
+        email: data.email,
+        password: data.password,
+        options: {
+          data: {
+            full_name: data.full_name,
+            user_type: data.user_type || 'client'
+          }
+        }
+      });
+
+      if (error) {
+        if (error.message.includes('User already registered')) {
+          throw new Error('Este correo ya está registrado. Intentá iniciar sesión.');
+        }
+        throw error;
+      }
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    setLoading(true);
+    await supabase.auth.signOut();
+    setUser(null);
+    setError(null);
+    setLoading(false);
+  }, []);
+
+  const updateUser = useCallback(async (updates) => {
+    if (!user) return;
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update(updates)
+        .eq('id', user.id);
+        
+      if (error) throw error;
+      
+      // Update local state
+      setUser(prev => ({ ...prev, ...updates }));
+    } catch (err) {
+      console.error('Error updating profile:', err);
+    }
+  }, [user]);
+
+  const clearError = useCallback(() => setError(null), []);
+
+  return (
+    <AuthContext.Provider value={{ user, loading, error, login, loginWithGoogle, register, logout, clearError, updateUser }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+}

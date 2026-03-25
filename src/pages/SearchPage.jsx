@@ -1,0 +1,251 @@
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { supabase } from '../lib/supabase';
+import ProviderCard from '../components/ProviderCard';
+import MapView from '../components/MapView';
+
+export default function SearchPage() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [viewMode, setViewMode] = useState('grid'); // 'grid', 'list', 'map'
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showAvailableOnly, setShowAvailableOnly] = useState(false);
+  const [gpsError, setGpsError] = useState(false);
+  const [loading, setLoading] = useState(true);
+  
+  const [categories, setCategories] = useState([]);
+  const [providers, setProviders] = useState([]);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const [catRes, provRes] = await Promise.all([
+          supabase.from('categories').select('*'),
+          supabase.from('providers').select(`
+            *,
+            profiles (full_name, avatar_url),
+            categories (name, color, icon)
+          `)
+        ]);
+
+        if (catRes.data) {
+          setCategories(catRes.data);
+        }
+
+        if (provRes.data) {
+          const formatted = provRes.data.map(p => ({
+            id: p.id,
+            full_name: p.profiles?.full_name || 'Usuario',
+            avatar_url: p.profiles?.avatar_url,
+            category_id: p.category_id,
+            category_name: p.categories?.name || '',
+            color: p.categories?.color || '#333',
+            description: p.description || '',
+            experience_years: p.experience_years,
+            is_available: p.is_available,
+            rating: p.rating,
+            review_count: p.review_count,
+            lat: p.lat,
+            lng: p.lng,
+            distance: (Math.random() * 4 + 0.5).toFixed(1) // Distancia simulada
+          }));
+          setProviders(formatted);
+        }
+      } catch (err) {
+        console.error('Error fetching search data:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+
+    const catId = searchParams.get('category');
+    const q = searchParams.get('q');
+    if (catId) setSelectedCategory(parseInt(catId));
+    if (q) setSearchQuery(q);
+
+    // Simulate GPS check
+    if (!navigator.geolocation) {
+      setGpsError(true);
+    }
+  }, [searchParams]);
+
+  const filteredProviders = useMemo(() => {
+    let result = [...providers];
+
+    if (selectedCategory) {
+      result = result.filter(p => p.category_id === selectedCategory);
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter(p =>
+        p.full_name.toLowerCase().includes(q) ||
+        p.category_name.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+      );
+    }
+
+    if (showAvailableOnly) {
+      result = result.filter(p => p.is_available);
+    }
+
+    result.sort((a, b) => a.distance - b.distance);
+    return result;
+  }, [selectedCategory, searchQuery, showAvailableOnly]);
+
+  return (
+    <div className="search-page">
+      {/* Search bar */}
+      <div style={{ marginBottom: 'var(--space-lg)' }}>
+        <div className="search-box">
+          <span className="search-icon">🔍</span>
+          <input
+            id="search-input"
+            type="text"
+            className="form-input"
+            placeholder="Buscar por nombre, oficio o servicio..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* GPS Error */}
+      {gpsError && (
+        <div className="error-alert" style={{ marginBottom: 'var(--space-lg)' }}>
+          <span>📍</span>
+          <div>
+            <strong>GPS no disponible</strong>
+            <p style={{ fontSize: '0.85rem', marginTop: '4px', color: 'var(--text-secondary)' }}>
+              Activá la ubicación para ver profesionales cercanos, o buscá por nombre o categoría.
+            </p>
+          </div>
+          <button onClick={() => setGpsError(false)} style={{ opacity: 0.7 }}>✕</button>
+        </div>
+      )}
+
+      {/* Filters */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-lg)', flexWrap: 'wrap', gap: 'var(--space-sm)' }}>
+        <div className="search-filters">
+          <button
+            className={`filter-chip ${!selectedCategory ? 'active' : ''}`}
+            onClick={() => setSelectedCategory(null)}
+          >
+            Todos
+          </button>
+          {categories.map(cat => (
+            <button
+              key={cat.id}
+              className={`filter-chip ${selectedCategory === cat.id ? 'active' : ''}`}
+              onClick={() => setSelectedCategory(selectedCategory === cat.id ? null : cat.id)}
+            >
+              {cat.icon} {cat.name}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ display: 'flex', gap: 'var(--space-sm)', alignItems: 'center' }}>
+          <button
+            className={`filter-chip ${showAvailableOnly ? 'active' : ''}`}
+            onClick={() => setShowAvailableOnly(!showAvailableOnly)}
+          >
+            ✅ Solo disponibles
+          </button>
+          <div className="search-view-toggle">
+            <button
+              className={`toggle-btn ${viewMode === 'grid' ? 'active' : ''}`}
+              onClick={() => setViewMode('grid')}
+            >
+              🔲 Grid
+            </button>
+            <button
+              className={`toggle-btn ${viewMode === 'list' ? 'active' : ''}`}
+              onClick={() => setViewMode('list')}
+            >
+              📋 Lista
+            </button>
+            <button
+              className={`toggle-btn ${viewMode === 'map' ? 'active' : ''}`}
+              onClick={() => setViewMode('map')}
+            >
+              🗺️ Mapa
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Results count */}
+      <p style={{ color: 'var(--text-tertiary)', marginBottom: 'var(--space-lg)', fontSize: '0.9rem' }}>
+        {filteredProviders.length} profesionales encontrados
+        {selectedCategory && ` en ${categories.find(c => c.id === selectedCategory)?.name}`}
+      </p>
+
+      {/* Map View */}
+      {viewMode === 'map' && (
+        <div style={{ marginBottom: 'var(--space-xl)' }}>
+          <MapView providers={filteredProviders} />
+        </div>
+      )}
+
+      {/* Results */}
+      {filteredProviders.length === 0 ? (
+        <div className="empty-state">
+          <span className="empty-icon">📭</span>
+          <h3>No se encontraron profesionales</h3>
+          <p>
+            {selectedCategory
+              ? 'No hay prestadores disponibles en esta categoría. Probá ampliando la búsqueda.'
+              : 'No hay resultados para tu búsqueda. Intentá con otros términos.'}
+          </p>
+          <button
+            className="btn btn-secondary"
+            style={{ marginTop: 'var(--space-lg)' }}
+            onClick={() => { setSelectedCategory(null); setSearchQuery(''); }}
+          >
+            Limpiar filtros
+          </button>
+        </div>
+      ) : viewMode === 'list' ? (
+        <div>
+          {filteredProviders.map(provider => (
+            <div
+              key={provider.id}
+              className="provider-list-item"
+              onClick={() => navigate(`/provider/${provider.id}`)}
+            >
+              <div
+                className="provider-list-avatar"
+                style={{ background: `linear-gradient(135deg, ${provider.color}, ${provider.color}aa)` }}
+              >
+                {provider.full_name.split(' ').map(n => n[0]).join('').toUpperCase()}
+              </div>
+              <div className="provider-list-info">
+                <div className="provider-list-name">{provider.full_name}</div>
+                <div className="provider-list-category">
+                  {provider.category_name} • {provider.experience_years} años exp.
+                  {!provider.is_available && <span style={{ color: 'var(--red)', marginLeft: '8px' }}>● Ocupado</span>}
+                </div>
+              </div>
+              <div className="provider-list-right">
+                <div className="provider-list-rating">
+                  <span style={{ color: 'var(--yellow)' }}>★</span> {provider.rating}
+                </div>
+                <div className="provider-list-distance">📍 {provider.distance} km</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="providers-grid">
+          {filteredProviders.map(provider => (
+            <ProviderCard key={provider.id} provider={provider} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
