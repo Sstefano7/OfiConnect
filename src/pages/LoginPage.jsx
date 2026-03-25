@@ -6,15 +6,28 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [localLoading, setLocalLoading] = useState(false);
+  const [localError, setLocalError] = useState(null);
   const { login, loginWithGoogle, error, clearError } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLocalError(null);
+    clearError();
     setLocalLoading(true);
-    const success = await login(email, password);
-    setLocalLoading(false);
-    if (success) navigate('/');
+    try {
+      // Timeout de 10 segundos para detectar si Supabase no responde
+      const loginPromise = login(email, password);
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('El servidor tardó demasiado. Verificá tu conexión e intentá de nuevo.')), 10000)
+      );
+      const success = await Promise.race([loginPromise, timeout]);
+      if (success) navigate('/');
+    } catch (err) {
+      setLocalError(err.message);
+    } finally {
+      setLocalLoading(false);
+    }
   };
 
   const handleGoogle = async () => {
@@ -33,11 +46,11 @@ export default function LoginPage() {
           <p>Encontrá profesionales cerca tuyo</p>
         </div>
 
-        {error && (
+        {(localError || error) && (
           <div className="error-alert">
             <span>⚠️</span>
-            <span>{error}</span>
-            <button onClick={clearError} style={{ marginLeft: 'auto', opacity: 0.7 }}>✕</button>
+            <span>{localError || error}</span>
+            <button onClick={() => { setLocalError(null); clearError(); }} style={{ marginLeft: 'auto', opacity: 0.7 }}>✕</button>
           </div>
         )}
 
