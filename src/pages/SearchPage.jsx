@@ -13,6 +13,7 @@ export default function SearchPage() {
   const [showAvailableOnly, setShowAvailableOnly] = useState(false);
   const [gpsError, setGpsError] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [userLocation, setUserLocation] = useState([-34.6037, -58.3816]); // Default: Buenos Aires
   
   const [categories, setCategories] = useState([]);
   const [providers, setProviders] = useState([]);
@@ -72,9 +73,21 @@ export default function SearchPage() {
     if (catId) setSelectedCategory(parseInt(catId));
     if (q) setSearchQuery(q);
 
-    // Simulate GPS check
+    // Request real GPS location
     if (!navigator.geolocation) {
       setGpsError(true);
+    } else {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserLocation([pos.coords.latitude, pos.coords.longitude]);
+          setGpsError(false);
+        },
+        (err) => {
+          console.warn('GPS error:', err.message);
+          setGpsError(true);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
     }
   }, [searchParams]);
 
@@ -98,9 +111,10 @@ export default function SearchPage() {
       result = result.filter(p => p.is_available);
     }
 
-    result.sort((a, b) => a.distance - b.distance);
+    // Sort by distance as number (field is stored as string from toFixed)
+    result.sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
     return result;
-  }, [selectedCategory, searchQuery, showAvailableOnly]);
+  }, [providers, selectedCategory, searchQuery, showAvailableOnly]);
 
   return (
     <div className="search-page">
@@ -192,7 +206,7 @@ export default function SearchPage() {
       {/* Map View */}
       {viewMode === 'map' && (
         <div style={{ marginBottom: 'var(--space-xl)' }}>
-          <MapView providers={filteredProviders} />
+          <MapView providers={filteredProviders} center={userLocation} />
         </div>
       )}
 

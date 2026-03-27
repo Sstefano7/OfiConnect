@@ -41,8 +41,11 @@ export default function MapView({ providers, height = '400px', center = [-34.603
       .addTo(map)
       .bindPopup('<strong>Tu ubicación</strong>');
 
-    // Add provider markers
-    providers.forEach(provider => {
+    // Add provider markers (only providers with valid coordinates)
+    const validProviders = providers.filter(
+      p => p.lat != null && p.lng != null && !isNaN(p.lat) && !isNaN(p.lng)
+    );
+    validProviders.forEach(provider => {
       const markerColor = provider.is_available ? '#2ECC71' : '#FF4757';
       const providerIcon = L.divIcon({
         html: `<div style="
@@ -87,14 +90,15 @@ export default function MapView({ providers, height = '400px', center = [-34.603
       }
     });
 
-    // Fit bounds to markers and circles if we have them
-    if (providers.length > 0) {
+    // Fit bounds to valid markers only
+    const validForBounds = providers.filter(p => p.lat != null && p.lng != null && !isNaN(p.lat) && !isNaN(p.lng));
+    if (validForBounds.length > 0) {
       const bounds = L.latLngBounds(
-        providers.map(p => [p.lat, p.lng])
+        validForBounds.map(p => [p.lat, p.lng])
       );
       
       // Expandir bounds para incluir el radio de cobertura
-      providers.forEach(p => {
+      validForBounds.forEach(p => {
         if (p.coverage_radius) {
           // Aproximación simple: 1 grado latino ~ 111km
           const latDelta = (p.coverage_radius * 1000) / 111000;
@@ -113,7 +117,7 @@ export default function MapView({ providers, height = '400px', center = [-34.603
     return () => {
       // Don't destroy map on cleanup, just clear markers
     };
-  }, [providers]);
+  }, [providers, center]);
 
   // Cleanup map on unmount
   useEffect(() => {

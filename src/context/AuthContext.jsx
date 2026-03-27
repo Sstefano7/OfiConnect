@@ -56,11 +56,11 @@ export function AuthProvider({ children }) {
     const initializeAuth = async () => {
       setLoading(true);
 
-      // Safety timeout: if getSession() hangs for more than 5 seconds, stop loading
+      // Safety timeout: if getSession() hangs for more than 8 seconds, stop loading
       authTimeout = setTimeout(() => {
-        console.warn('⚠️ Auth initialization timed out after 5s');
+        console.warn('⚠️ Auth initialization timed out after 8s');
         setLoading(false);
-      }, 5000);
+      }, 8000);
 
       try {
         const { data, error } = await supabase.auth.getSession();
@@ -85,6 +85,13 @@ export function AuthProvider({ children }) {
     initializeAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      // Set loading=true immediately so ProtectedRoute shows spinner while we resolve
+      setLoading(true);
+      // Per-event safety timeout: if handler hangs, unblock UI after 6 s
+      const eventTimeout = setTimeout(() => {
+        console.warn('⚠️ onAuthStateChange handler timed out');
+        setLoading(false);
+      }, 6000);
       try {
         if (session?.user) {
           const profile = await getProfile(session.user);
@@ -95,6 +102,7 @@ export function AuthProvider({ children }) {
       } catch (err) {
         console.error('Auth State Change Error:', err);
       } finally {
+        clearTimeout(eventTimeout);
         setLoading(false);
       }
     });

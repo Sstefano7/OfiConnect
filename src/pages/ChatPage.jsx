@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { providers } from '../data/mockData';
+import { supabase } from '../lib/supabase';
 
 const PROVIDER_RESPONSES = [
   '¡Hola! Gracias por contactarme. ¿En qué puedo ayudarte?',
@@ -25,29 +25,65 @@ export default function ChatPage() {
   // Open or create a chat when navigating with providerId
   useEffect(() => {
     if (!providerId) return;
-    const pid = parseInt(providerId);
+    const pid = providerId; // keep as string to match Supabase UUID IDs
 
+    // Check if chat already exists
     setChats(prev => {
       const existing = prev.find(c => c.provider_id === pid);
       if (existing) {
         setActiveChatId(existing.id);
         return prev;
       }
-      const provider = providers.find(p => p.id === pid);
-      if (!provider) return prev;
-      const newChat = {
-        id: Date.now(),
-        provider_id: provider.id,
-        provider_name: provider.full_name,
-        provider_category: provider.category_name,
-        last_message: '',
-        timestamp: 'Ahora',
-        unread: 0,
-        messages: [],
-      };
-      setActiveChatId(newChat.id);
-      return [newChat, ...prev];
+      return prev; // Will be created after Supabase fetch below
     });
+
+    // Fetch provider from Supabase and open/create chat
+    const openChat = async () => {
+      // Check again inside async to avoid duplicates
+      setChats(prev => {
+        const existing = prev.find(c => c.provider_id === pid);
+        if (existing) {
+          setActiveChatId(existing.id);
+          return prev;
+        }
+        return prev;
+      });
+
+      try {
+        const { data, error } = await supabase
+          .from('providers')
+          .select('id, profiles(full_name), categories(name)')
+          .eq('id', pid)
+          .single();
+
+        if (error || !data) {
+          console.error('ChatPage: provider not found', error);
+          return;
+        }
+
+        const newChat = {
+          id: Date.now(),
+          provider_id: pid,
+          provider_name: data.profiles?.full_name || 'Prestador',
+          provider_category: data.categories?.name || 'Servicio',
+          last_message: '',
+          timestamp: 'Ahora',
+          unread: 0,
+          messages: [],
+        };
+
+        setChats(prev => {
+          // Final check: don't add if it appeared while we were fetching
+          if (prev.find(c => c.provider_id === pid)) return prev;
+          setActiveChatId(newChat.id);
+          return [newChat, ...prev];
+        });
+      } catch (err) {
+        console.error('ChatPage: error fetching provider', err);
+      }
+    };
+
+    openChat();
   }, [providerId]);
 
   useEffect(() => {
