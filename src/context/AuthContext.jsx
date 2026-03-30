@@ -60,11 +60,11 @@ export function AuthProvider({ children }) {
     const initializeAuth = async () => {
       setLoading(true);
 
-      // Safety timeout: if getSession() hangs for more than 8 seconds, stop loading
+      // Safety timeout: if getSession() hangs for more than 15 seconds, stop loading
       authTimeout = setTimeout(() => {
-        console.warn('⚠️ Auth initialization timed out after 8s');
+        console.warn('⚠️ Auth initialization timed out after 15s');
         setLoading(false);
-      }, 8000);
+      }, 15000);
 
       try {
         const { data, error } = await supabase.auth.getSession();
@@ -96,7 +96,7 @@ export function AuthProvider({ children }) {
       const eventTimeout = setTimeout(() => {
         console.warn('⚠️ onAuthStateChange handler timed out');
         setLoading(false);
-      }, 6000);
+      }, 12000);
 
       try {
         if (session?.user) {
@@ -107,9 +107,11 @@ export function AuthProvider({ children }) {
         }
       } catch (err) {
         console.error('Auth State Change Error:', err);
+        // En caso de error en el handler, aseguramos que loading nunca quede atascado
+        setUser(null);
       } finally {
         clearTimeout(eventTimeout);
-        if (isAuthEvent) setLoading(false);
+        setLoading(false); // Siempre liberamos loading, independiente del evento
       }
     });
 

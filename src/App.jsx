@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
@@ -11,8 +12,20 @@ import ProviderDashboard from './pages/ProviderDashboard';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
-  
-  if (loading) {
+  const [graceExpired, setGraceExpired] = useState(false);
+
+  // Grace period: esperamos 800ms antes de redirigir cuando user=null y loading=false.
+  // Esto evita redirigir prematuramente mientras el listener PKCE procesa la sesión.
+  useEffect(() => {
+    if (!loading && !user) {
+      const t = setTimeout(() => setGraceExpired(true), 800);
+      return () => clearTimeout(t);
+    }
+    // Resetear si user o loading cambian
+    setGraceExpired(false);
+  }, [loading, user]);
+
+  if (loading || (!user && !graceExpired)) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
         <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
