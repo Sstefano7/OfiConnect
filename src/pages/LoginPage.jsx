@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -8,7 +8,6 @@ export default function LoginPage() {
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState(null);
   const { login, loginWithGoogle, error, clearError } = useAuth();
-  const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,7 +16,11 @@ export default function LoginPage() {
     setLocalLoading(true);
     try {
       const success = await login(email, password);
-      if (success) navigate('/');
+      // No navegamos manualmente: PublicRoute se encarga de redirigir
+      // en cuanto AuthContext setea `user` tras el SIGNED_IN event.
+      if (!success) {
+        // El error ya fue seteado en AuthContext, no hace falta hacer nada más
+      }
     } catch (err) {
       setLocalError(err.message);
     } finally {
@@ -27,9 +30,9 @@ export default function LoginPage() {
 
   const handleGoogle = async () => {
     setLocalLoading(true);
-    const success = await loginWithGoogle();
+    await loginWithGoogle();
     setLocalLoading(false);
-    if (success) navigate('/');
+    // No navegamos: PublicRoute redirige automáticamente al setearse user
   };
 
   return (
