@@ -8,8 +8,18 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Fetch complete user profile from the database
+  // Fetch complete user profile from the database.
+  // IMPORTANT: always returns a user object — never null — so the app never
+  // redirects to login when the session is valid but the DB query is slow.
   const getProfile = async (sessionUser) => {
+    const fallback = {
+      id: sessionUser.id,
+      email: sessionUser.email,
+      full_name: sessionUser.user_metadata?.full_name || 'Usuario',
+      user_type: sessionUser.user_metadata?.user_type || 'client',
+      avatar_url: null
+    };
+
     try {
       const { data, error } = await supabase
         .from('profiles')
@@ -17,28 +27,22 @@ export function AuthProvider({ children }) {
         .eq('id', sessionUser.id)
         .single();
 
-      if (error) {
-        console.error('Error fetching profile:', error);
-        // Fallback to metadata if profile row isn't ready yet (e.g. right after signup before trigger finishes)
-        return {
-          id: sessionUser.id,
-          email: sessionUser.email,
-          full_name: sessionUser.user_metadata?.full_name || 'Usuario',
-          user_type: sessionUser.user_metadata?.user_type || 'client',
-          avatar_url: null
-        };
+      if (error || !data) {
+        console.warn('getProfile fallback (no DB row yet):', error?.message);
+        return fallback;
       }
 
       return {
         id: sessionUser.id,
         email: sessionUser.email,
-        full_name: data.full_name,
-        user_type: data.user_type,
+        full_name: data.full_name || fallback.full_name,
+        user_type: data.user_type || fallback.user_type,
         avatar_url: data.avatar_url
       };
     } catch (err) {
-      console.error('Exception fetching profile:', err);
-      return null;
+      // Network/unexpected error — never block login, use metadata fallback
+      console.error('Exception fetching profile (using fallback):', err);
+      return fallback;
     }
   };
 
@@ -85,17 +89,19 @@ export function AuthProvider({ children }) {
     initializeAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      // Set loading=true immediately so ProtectedRoute shows spinner while we resolve
-      setLoading(true);
-      // Per-event safety timeout: if handler hangs, unblock UI after 6 s
+      // Only block the UI for login/logout events; token refreshes etc. are transparent
+      const isAuthEvent = event === 'SIGNED_IN' || event === 'SIGNED_OUT';
+      if (isAuthEvent) setLoading(true);
+
       const eventTimeout = setTimeout(() => {
         console.warn('⚠️ onAuthStateChange handler timed out');
         setLoading(false);
       }, 6000);
+
       try {
         if (session?.user) {
           const profile = await getProfile(session.user);
-          setUser(profile);
+          setUser(profile); // profile is always a valid object now (never null)
         } else {
           setUser(null);
         }
@@ -103,7 +109,7 @@ export function AuthProvider({ children }) {
         console.error('Auth State Change Error:', err);
       } finally {
         clearTimeout(eventTimeout);
-        setLoading(false);
+        if (isAuthEvent) setLoading(false);
       }
     });
 

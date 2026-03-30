@@ -1,138 +1,206 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-
-const PROVIDER_RESPONSES = [
-  '¡Hola! Gracias por contactarme. ¿En qué puedo ayudarte?',
-  'Claro, puedo ir a ver eso. ¿Me pasás la dirección?',
-  'Perfecto, lo tengo anotado. Te confirmo en un momento.',
-  '¡Dale! Llego en unos 30 minutos aproximadamente.',
-  'El presupuesto depende del trabajo. ¿Me podés enviar una foto?',
-  'Sí, tengo disponibilidad. ¿A qué hora te viene bien?',
-];
+import { useAuth } from '../context/AuthContext';
 
 export default function ChatPage() {
   const { providerId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+
   const [activeChatId, setActiveChatId] = useState(null);
   const [chats, setChats] = useState([]);
+  const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
+  const [loadingChats, setLoadingChats] = useState(true);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [sending, setSending] = useState(false);
   const messagesEndRef = useRef(null);
 
-  // Derive active chat from chats list to always have fresh data
   const activeChat = chats.find(c => c.id === activeChatId) || null;
 
-  // Open or create a chat when navigating with providerId
+  // ── Load all conversations for the current user ───────────────────────────
   useEffect(() => {
-    if (!providerId) return;
-    const pid = providerId; // keep as string to match Supabase UUID IDs
-
-    // Check if chat already exists
-    setChats(prev => {
-      const existing = prev.find(c => c.provider_id === pid);
-      if (existing) {
-        setActiveChatId(existing.id);
-        return prev;
-      }
-      return prev; // Will be created after Supabase fetch below
-    });
-
-    // Fetch provider from Supabase and open/create chat
-    const openChat = async () => {
-      // Check again inside async to avoid duplicates
-      setChats(prev => {
-        const existing = prev.find(c => c.provider_id === pid);
-        if (existing) {
-          setActiveChatId(existing.id);
-          return prev;
-        }
-        return prev;
-      });
-
+    if (!user) return;
+    const loadConversations = async () => {
+      setLoadingChats(true);
       try {
         const { data, error } = await supabase
-          .from('providers')
-          .select('id, profiles(full_name), categories(name)')
-          .eq('id', pid)
-          .single();
+          .from('conversations')
+          .select(`
+            id,
+            provider_id,
+            last_message,
+            last_message_at,
+            providers (
+              profiles ( full_name ),
+              categories ( name )
+            )
+          `)
+          .eq('client_id', user.id)
+          .order('last_message_at', { ascending: false });
 
-        if (error || !data) {
-          console.error('ChatPage: provider not found', error);
+        if (error) throw error;
+
+        setChats((data || []).map(c => ({
+          id: c.id,
+          provider_id: c.provider_id,
+          provider_name: c.providers?.profiles?.full_name || 'Prestador',
+          provider_category: c.providers?.categories?.name || 'Servicio',
+          last_message: c.last_message || '',
+          timestamp: c.last_message_at
+            ? new Date(c.last_message_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+            : '',
+        })));
+      } catch (err) {
+        console.error('Error loading conversations:', err);
+      } finally {
+        setLoadingChats(false);
+      }
+    };
+    loadConversations();
+  }, [user]);
+
+  // ── Load messages when active conversation changes ────────────────────────
+  useEffect(() => {
+    if (!activeChatId || !user) { setMessages([]); return; }
+    const loadMessages = async () => {
+      setLoadingMessages(true);
+      try {
+        const { data, error } = await supabase
+          .from('messages')
+          .select('id, sender_id, text, created_at')
+          .eq('conversation_id', activeChatId)
+          .order('created_at', { ascending: true });
+
+        if (error) throw error;
+
+        setMessages((data || []).map(m => ({
+          id: m.id,
+          sender: m.sender_id === user.id ? 'client' : 'provider',
+          text: m.text,
+          time: new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
+        })));
+      } catch (err) {
+        console.error('Error loading messages:', err);
+      } finally {
+        setLoadingMessages(false);
+      }
+    };
+    loadMessages();
+  }, [activeChatId, user]);
+
+  // ── Open or create conversation when navigating with providerId ───────────
+  useEffect(() => {
+    if (!providerId || !user) return;
+
+    const openConversation = async () => {
+      try {
+        // Try to find existing conversation in DB
+        const { data: existing } = await supabase
+          .from('conversations')
+          .select('id')
+          .eq('client_id', user.id)
+          .eq('provider_id', providerId)
+          .maybeSingle();
+
+        if (existing) {
+          // Already exists — just activate it (add to list if not there)
+          setChats(prev => {
+            if (prev.find(c => c.id === existing.id)) return prev;
+            return prev; // loadConversations will include it; just activate
+          });
+          setActiveChatId(existing.id);
           return;
         }
 
-        const newChat = {
-          id: Date.now(),
-          provider_id: pid,
-          provider_name: data.profiles?.full_name || 'Prestador',
-          provider_category: data.categories?.name || 'Servicio',
+        // Fetch provider info to display in the chat list
+        const { data: provData } = await supabase
+          .from('providers')
+          .select('id, profiles(full_name), categories(name)')
+          .eq('id', providerId)
+          .maybeSingle();
+
+        if (!provData) {
+          console.error('ChatPage: provider not found for id', providerId);
+          return;
+        }
+
+        // Create new conversation
+        const { data: newConv, error } = await supabase
+          .from('conversations')
+          .insert({ client_id: user.id, provider_id: providerId, last_message: '' })
+          .select('id')
+          .single();
+
+        if (error) throw error;
+
+        const chat = {
+          id: newConv.id,
+          provider_id: providerId,
+          provider_name: provData?.profiles?.full_name || 'Prestador',
+          provider_category: provData?.categories?.name || 'Servicio',
           last_message: '',
-          timestamp: 'Ahora',
-          unread: 0,
-          messages: [],
+          timestamp: '',
         };
 
-        setChats(prev => {
-          // Final check: don't add if it appeared while we were fetching
-          if (prev.find(c => c.provider_id === pid)) return prev;
-          setActiveChatId(newChat.id);
-          return [newChat, ...prev];
-        });
+        setChats(prev => [chat, ...prev]);
+        setActiveChatId(newConv.id);
       } catch (err) {
-        console.error('ChatPage: error fetching provider', err);
+        console.error('Error opening conversation:', err);
       }
     };
 
-    openChat();
-  }, [providerId]);
+    openConversation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerId, user]);
 
+  // Auto-scroll to latest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeChat?.messages?.length]);
+  }, [messages.length]);
 
-  const handleSend = useCallback((e) => {
+  // ── Send message ──────────────────────────────────────────────────────────
+  const handleSend = useCallback(async (e) => {
     e.preventDefault();
-    if (!newMessage.trim() || !activeChatId) return;
-
-    const msgText = newMessage.trim();
-    const msg = {
-      id: Date.now(),
-      sender: 'client',
-      text: msgText,
-      time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    // Add client message
-    setChats(prev => prev.map(c => {
-      if (c.id !== activeChatId) return c;
-      return { ...c, messages: [...c.messages, msg], last_message: msgText, timestamp: 'Ahora' };
-    }));
+    if (!newMessage.trim() || !activeChatId || !user || sending) return;
+    const text = newMessage.trim();
     setNewMessage('');
+    setSending(true);
+    try {
+      const { data, error } = await supabase
+        .from('messages')
+        .insert({ conversation_id: activeChatId, sender_id: user.id, text })
+        .select('id, created_at')
+        .single();
 
-    // Simulate provider response using functional updater to get fresh state
-    setTimeout(() => {
-      const response = {
-        id: Date.now() + 1,
-        sender: 'provider',
-        text: PROVIDER_RESPONSES[Math.floor(Math.random() * PROVIDER_RESPONSES.length)],
-        time: new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
-      };
-      setChats(prev => prev.map(c => {
-        if (c.id !== activeChatId) return c;
-        return { ...c, messages: [...c.messages, response], last_message: response.text };
-      }));
-    }, 1500);
-  }, [newMessage, activeChatId]);
+      if (error) throw error;
+
+      // Update conversation last_message
+      await supabase
+        .from('conversations')
+        .update({ last_message: text, last_message_at: data.created_at })
+        .eq('id', activeChatId);
+
+      const time = new Date(data.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+      setMessages(prev => [...prev, { id: data.id, sender: 'client', text, time }]);
+      setChats(prev => prev.map(c =>
+        c.id === activeChatId ? { ...c, last_message: text, timestamp: time } : c
+      ));
+    } catch (err) {
+      console.error('Error sending message:', err);
+    } finally {
+      setSending(false);
+    }
+  }, [newMessage, activeChatId, user, sending]);
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      handleSend(e);
-    }
+    if (e.key === 'Enter' && !e.shiftKey) handleSend(e);
   };
 
   const initials = (name) => name?.split(' ').map(n => n[0]).join('').toUpperCase() || '?';
 
-  // ─── Chat list view ────────────────────────────────────────────────
+  // ── Chat list ─────────────────────────────────────────────────────────────
   if (!activeChat) {
     return (
       <div style={{ maxWidth: 700, margin: '0 auto' }}>
@@ -140,7 +208,11 @@ export default function ChatPage() {
           <h2>💬 Mensajes</h2>
         </div>
 
-        {chats.length === 0 ? (
+        {loadingChats ? (
+          <div style={{ textAlign: 'center', padding: '60px 0' }}>
+            <span className="spinner" style={{ width: 36, height: 36, borderWidth: 3, display: 'inline-block' }} />
+          </div>
+        ) : chats.length === 0 ? (
           <div className="empty-state">
             <span className="empty-icon">💬</span>
             <h3>Sin conversaciones</h3>
@@ -155,11 +227,12 @@ export default function ChatPage() {
               <div
                 key={chat.id}
                 className="chat-list-item"
-                onClick={() => { setActiveChatId(chat.id); navigate(`/chat/${chat.provider_id}`, { replace: true }); }}
+                onClick={() => {
+                  setActiveChatId(chat.id);
+                  navigate(`/chat/${chat.provider_id}`, { replace: true });
+                }}
               >
-                <div className="chat-list-avatar">
-                  {initials(chat.provider_name)}
-                </div>
+                <div className="chat-list-avatar">{initials(chat.provider_name)}</div>
                 <div className="chat-list-info">
                   <div className="chat-list-name">{chat.provider_name}</div>
                   <div className="chat-list-preview">
@@ -168,7 +241,6 @@ export default function ChatPage() {
                 </div>
                 <div className="chat-list-meta">
                   <div className="chat-list-time">{chat.timestamp}</div>
-                  {chat.unread > 0 && <div className="chat-list-unread">{chat.unread}</div>}
                 </div>
               </div>
             ))}
@@ -178,10 +250,10 @@ export default function ChatPage() {
     );
   }
 
-  // ─── Active chat view ──────────────────────────────────────────────
+  // ── Active chat view ──────────────────────────────────────────────────────
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 64px)', maxWidth: 800, margin: '0 auto' }}>
-      {/* Chat header */}
+      {/* Header */}
       <div className="page-header">
         <button className="back-btn" onClick={() => { setActiveChatId(null); navigate('/chat', { replace: true }); }}>←</button>
         <div className="chat-list-avatar" style={{ width: 36, height: 36, fontSize: '0.9rem' }}>
@@ -202,26 +274,31 @@ export default function ChatPage() {
 
       {/* Messages */}
       <div className="chat-messages">
-        {activeChat.messages.length === 0 && (
-          <div className="text-center" style={{ padding: '40px 0', color: 'var(--text-tertiary)' }}>
-            <span style={{ fontSize: '2rem', display: 'block', marginBottom: '8px' }}>👋</span>
-            <p>¡Iniciá la conversación! Contale qué servicio necesitás.</p>
+        {loadingMessages ? (
+          <div style={{ textAlign: 'center', padding: '40px 0' }}>
+            <span className="spinner" style={{ width: 28, height: 28, borderWidth: 2, display: 'inline-block' }} />
           </div>
+        ) : (
+          <>
+            {messages.length === 0 && (
+              <div className="text-center" style={{ padding: '40px 0', color: 'var(--text-tertiary)' }}>
+                <span style={{ fontSize: '2rem', display: 'block', marginBottom: '8px' }}>👋</span>
+                <p>¡Iniciá la conversación! Contale qué servicio necesitás.</p>
+              </div>
+            )}
+            {messages.map(msg => (
+              <div key={msg.id} className={`chat-bubble ${msg.sender === 'client' ? 'sent' : 'received'}`}>
+                <div>{msg.text}</div>
+                <div className="chat-bubble-time">{msg.time}</div>
+              </div>
+            ))}
+          </>
         )}
-        {activeChat.messages.map(msg => (
-          <div key={msg.id} className={`chat-bubble ${msg.sender === 'client' ? 'sent' : 'received'}`}>
-            <div>{msg.text}</div>
-            <div className="chat-bubble-time">{msg.time}</div>
-          </div>
-        ))}
         <div ref={messagesEndRef} />
       </div>
 
       {/* Input */}
       <form className="chat-input-area" onSubmit={handleSend}>
-        <button type="button" className="btn-icon" title="Enviar foto">
-          📷
-        </button>
         <input
           id="chat-input"
           type="text"
@@ -232,8 +309,12 @@ export default function ChatPage() {
           onKeyDown={handleKeyDown}
           autoFocus
         />
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!newMessage.trim()}>
-          Enviar
+        <button
+          type="submit"
+          className="btn btn-primary btn-sm"
+          disabled={!newMessage.trim() || sending}
+        >
+          {sending ? '...' : 'Enviar'}
         </button>
       </form>
     </div>
