@@ -9,6 +9,10 @@ import SearchPage from './pages/SearchPage';
 import ProviderDetailPage from './pages/ProviderDetailPage';
 import ChatPage from './pages/ChatPage';
 import ProviderDashboard from './pages/ProviderDashboard';
+import BookingPage from './pages/BookingPage';
+import BookingsListPage from './pages/BookingsListPage';
+import PaymentResultPage from './pages/PaymentResultPage';
+import ProviderOnboarding from './pages/ProviderOnboarding';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -62,12 +66,17 @@ function AppRoutes() {
 
       {/* Protected Routes */}
       <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+        {/* Provider Only Routes */}
+        <Route path="mi-perfil" element={<ProviderDashboard />} />
+        <Route path="onboarding" element={<ProviderOnboarding />} />
         <Route index element={<HomePage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="provider/:id" element={<ProviderDetailPage />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="chat/:providerId" element={<ChatPage />} />
-        <Route path="mi-perfil" element={<ProviderDashboard />} />
+        <Route path="checkout/:bookingId" element={<BookingPage />} />
+        <Route path="reservas" element={<BookingsListPage />} />
+        <Route path="payment-result" element={<PaymentResultPage />} />
       </Route>
 
       {/* Fallback */}
@@ -78,7 +87,7 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
         <AppRoutes />
       </AuthProvider>

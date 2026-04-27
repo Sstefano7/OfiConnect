@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -7,8 +7,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState(null);
-  const { login, loginWithGoogle, error, clearError } = useAuth();
-  const navigate = useNavigate();
+  const { login, loginWithGoogle, error, clearError, user } = useAuth();
+
+  // Si el usuario ya fue seteado por onAuthStateChange luego del login,
+  // el PublicRoute se encarga de redirigir. No navegamos manualmente
+  // para evitar la race condition donde user todavía es null.
+  useEffect(() => {
+    if (user) setLocalLoading(false);
+  }, [user]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,14 +23,14 @@ export default function LoginPage() {
     setLocalLoading(true);
     try {
       const success = await login(email, password);
-      if (success) {
-        // Navegamos activamente: en producción el listener onAuthStateChange
-        // puede tardar, así que no dependemos solo de él.
-        navigate('/');
+      // Si el login falló, apagamos el loading.
+      // Si tuvo éxito, mantenemos localLoading=true hasta que
+      // onAuthStateChange setee el user y PublicRoute redirija.
+      if (!success) {
+        setLocalLoading(false);
       }
     } catch (err) {
       setLocalError(err.message);
-    } finally {
       setLocalLoading(false);
     }
   };

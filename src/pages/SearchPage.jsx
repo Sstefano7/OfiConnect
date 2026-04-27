@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { calculateDistance } from '../lib/geo';
 import ProviderCard from '../components/ProviderCard';
 import MapView from '../components/MapView';
 
@@ -33,6 +34,7 @@ export default function SearchPage() {
           .neq('description', '')
           .not('phone', 'is', null)
           .neq('phone', '')
+          .not('category_id', 'is', null)
         ]);
 
         if (catRes.data) {
@@ -54,8 +56,7 @@ export default function SearchPage() {
             review_count: p.review_count,
             lat: p.lat,
             lng: p.lng,
-            coverage_radius: p.coverage_radius || 5, // Valor por defecto si no tienen
-            distance: (Math.random() * 4 + 0.5).toFixed(1) // Distancia simulada
+            coverage_radius: p.coverage_radius || 5 // Valor por defecto si no tienen
           }));
           setProviders(formatted);
         }
@@ -111,10 +112,21 @@ export default function SearchPage() {
       result = result.filter(p => p.is_available);
     }
 
-    // Sort by distance as number (field is stored as string from toFixed)
-    result.sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
+    // Calcular distancia dinámicamente con la ubicación actual
+    result = result.map(p => ({
+      ...p,
+      distance: calculateDistance(userLocation[0], userLocation[1], p.lat, p.lng)
+    }));
+
+    // Ordenar por distancia
+    result.sort((a, b) => {
+      const distA = a.distance === '-' ? Infinity : parseFloat(a.distance);
+      const distB = b.distance === '-' ? Infinity : parseFloat(b.distance);
+      return distA - distB;
+    });
+    
     return result;
-  }, [providers, selectedCategory, searchQuery, showAvailableOnly]);
+  }, [providers, selectedCategory, searchQuery, showAvailableOnly, userLocation]);
 
   return (
     <div className="search-page">

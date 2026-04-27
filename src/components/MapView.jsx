@@ -2,9 +2,16 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-export default function MapView({ providers = [], height = '400px', center = [-34.6037, -58.3816] }) {
+export default function MapView({
+  providers = [],
+  height = '400px',
+  center = [-34.6037, -58.3816],
+  showUserMarker = true,   // false en perfil de proveedor
+  liveMarker = null,       // { lat, lng, label } para tracking en tiempo real
+}) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
+  const liveMarkerRef = useRef(null);
 
   useEffect(() => {
     if (!mapRef.current) return;
@@ -33,15 +40,17 @@ export default function MapView({ providers = [], height = '400px', center = [-3
       }
     });
 
-    // User location marker (blue dot)
-    const userIcon = L.divIcon({
-      html: '<div style="width:16px;height:16px;background:#3498DB;border-radius:50%;border:3px solid white;box-shadow:0 0 10px rgba(52,152,219,0.5);"></div>',
-      iconSize: [16, 16],
-      className: ''
-    });
-    L.marker(center, { icon: userIcon })
-      .addTo(map)
-      .bindPopup('<strong>Tu ubicación</strong>');
+    // User location marker (blue dot) — solo si showUserMarker=true
+    if (showUserMarker) {
+      const userIcon = L.divIcon({
+        html: '<div style="width:16px;height:16px;background:#3498DB;border-radius:50%;border:3px solid white;box-shadow:0 0 10px rgba(52,152,219,0.5);"></div>',
+        iconSize: [16, 16],
+        className: ''
+      });
+      L.marker(center, { icon: userIcon })
+        .addTo(map)
+        .bindPopup('<strong>Tu ubicación</strong>');
+    }
 
     // Provider markers — only those with valid coordinates
     const validProviders = providers.filter(
@@ -113,7 +122,36 @@ export default function MapView({ providers = [], height = '400px', center = [-3
     return () => {
       // Don't destroy map on cleanup, just clear markers
     };
-  }, [providers, center]);
+  }, [providers, center, showUserMarker]);
+
+  // Live marker effect (tracking GPS en tiempo real)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (liveMarkerRef.current) {
+      map.removeLayer(liveMarkerRef.current);
+      liveMarkerRef.current = null;
+    }
+
+    if (liveMarker && liveMarker.lat && liveMarker.lng) {
+      const pulseIcon = L.divIcon({
+        html: `<div style="position:relative;width:36px;height:36px;">
+          <div style="position:absolute;inset:0;background:#2ECC71;border-radius:50%;opacity:0.35;animation:mpulse 1.5s infinite;"></div>
+          <div style="position:absolute;inset:4px;background:#2ECC71;border-radius:50%;border:2px solid white;display:flex;align-items:center;justify-content:center;font-size:14px;">🏃</div>
+        </div>
+        <style>@keyframes mpulse{0%{transform:scale(1);opacity:0.35}70%{transform:scale(2.2);opacity:0}100%{transform:scale(1);opacity:0}}</style>`,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+        className: '',
+      });
+      liveMarkerRef.current = L.marker([liveMarker.lat, liveMarker.lng], { icon: pulseIcon })
+        .addTo(map)
+        .bindPopup(`<strong>${liveMarker.label || 'Prestador en camino'} 🚶</strong>`);
+
+      map.setView([liveMarker.lat, liveMarker.lng], 15);
+    }
+  }, [liveMarker]);
 
   // Cleanup on unmount
   useEffect(() => {

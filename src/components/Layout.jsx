@@ -1,15 +1,30 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, totalUnread } = useAuth();
   const navigate = useNavigate();
   const isProvider = user?.user_type === 'provider';
+  
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const dropdownRef = useRef(null);
 
   const handleLogout = async () => {
+    setIsMenuOpen(false);
     await logout();
     navigate('/login');
   };
+
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
+        setIsMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const initials = user?.full_name
     ?.split(' ')
@@ -34,28 +49,50 @@ export default function Layout() {
             <NavLink to="/search" className={({ isActive }) => isActive ? 'active' : ''}>
               Buscar
             </NavLink>
-            <NavLink to="/chat" className={({ isActive }) => isActive ? 'active' : ''}>
+            <NavLink to="/chat" className={({ isActive }) => isActive ? 'active' : ''} style={{ position: 'relative' }}>
               Mensajes
+              {totalUnread > 0 && (
+                <span className="badge-dot"></span>
+              )}
             </NavLink>
-            {isProvider && (
-              <NavLink to="/mi-perfil" className={({ isActive }) => isActive ? 'active' : ''}>
-                Mi Perfil
-              </NavLink>
-            )}
-            <button onClick={handleLogout}>
-              Salir
-            </button>
+            <NavLink to="/reservas" className={({ isActive }) => isActive ? 'active' : ''}>
+              Reservas
+            </NavLink>
           </div>
 
-          <div className="navbar-user">
+          <div className="navbar-user" ref={dropdownRef} style={{ position: 'relative' }}>
             <span className="navbar-user-name">{user?.full_name}</span>
-            <div className="navbar-avatar" onClick={() => navigate(isProvider ? '/mi-perfil' : '/')} style={{ cursor: 'pointer', overflow: 'hidden' }}>
+            <div 
+              className="navbar-avatar" 
+              onClick={() => setIsMenuOpen(!isMenuOpen)} 
+              style={{ cursor: 'pointer', overflow: 'hidden' }}
+            >
               {user?.avatar_url ? (
                 <img src={user.avatar_url} alt={user.full_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 initials
               )}
             </div>
+
+            {/* Dropdown Menu */}
+            {isMenuOpen && (
+              <div className="user-dropdown">
+                <div className="user-dropdown-header">
+                  <strong>{user?.full_name}</strong>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
+                    {isProvider ? 'Proveedor de Servicio' : 'Cliente'}
+                  </span>
+                </div>
+                {isProvider && (
+                  <button onClick={() => { setIsMenuOpen(false); navigate('/mi-perfil'); }} className="user-dropdown-item">
+                    🛠️ Mi Perfil
+                  </button>
+                )}
+                <button onClick={handleLogout} className="user-dropdown-item" style={{ color: 'var(--red)' }}>
+                  🚪 Salir
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </nav>
@@ -77,21 +114,16 @@ export default function Layout() {
             <span>Buscar</span>
           </NavLink>
           <NavLink to="/chat" className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}>
-            <span className="nav-icon">💬</span>
+            <div style={{ position: 'relative' }}>
+               <span className="nav-icon">💬</span>
+               {totalUnread > 0 && <span className="badge-dot" style={{ top: -2, right: -4 }}></span>}
+            </div>
             <span>Chat</span>
-            <span className="badge">1</span>
           </NavLink>
-          {isProvider ? (
-            <NavLink to="/mi-perfil" className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}>
-              <span className="nav-icon">🛠️</span>
-              <span>Mi Perfil</span>
-            </NavLink>
-          ) : (
-            <button className="mobile-nav-item" onClick={handleLogout}>
-              <span className="nav-icon">👤</span>
-              <span>Perfil</span>
-            </button>
-          )}
+          <NavLink to="/reservas" className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}>
+            <span className="nav-icon">📋</span>
+            <span>Reservas</span>
+          </NavLink>
         </div>
       </nav>
     </div>

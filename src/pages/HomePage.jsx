@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { calculateDistance } from '../lib/geo';
 import CategoryCard from '../components/CategoryCard';
 import ProviderCard from '../components/ProviderCard';
 import EmergencyButton from '../components/EmergencyButton';
@@ -12,8 +13,17 @@ export default function HomePage() {
   const [categories, setCategories] = useState([]);
   const [featuredProviders, setFeaturedProviders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [userLocation, setUserLocation] = useState([-34.6037, -58.3816]); // Default: Buenos Aires
 
   useEffect(() => {
+    // Intentar obtener ubicación (si ya tiene permiso)
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => setUserLocation([pos.coords.latitude, pos.coords.longitude]),
+        () => console.warn('Ubicación no obtenida en Home')
+      );
+    }
+
     const fetchHomeData = async () => {
       setLoading(true);
       try {
@@ -47,9 +57,8 @@ export default function HomePage() {
             description: p.description || '',
             experience_years: p.experience_years,
             is_available: p.is_available,
-            rating: p.rating,
-            review_count: p.review_count,
-            distance: (Math.random() * 4 + 0.5).toFixed(1)
+            lat: p.lat,
+            lng: p.lng
           }));
           setFeaturedProviders(formatted);
         }
@@ -125,7 +134,13 @@ export default function HomePage() {
         </div>
         <div className="providers-grid">
           {loading ? <p>Cargando prestadores...</p> : featuredProviders.map(provider => (
-            <ProviderCard key={provider.id} provider={provider} />
+            <ProviderCard 
+              key={provider.id} 
+              provider={{
+                ...provider, 
+                distance: calculateDistance(userLocation[0], userLocation[1], provider.lat, provider.lng)
+              }} 
+            />
           ))}
         </div>
       </section>

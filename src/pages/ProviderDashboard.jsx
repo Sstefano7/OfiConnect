@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
-import { categories } from '../data/mockData';
 import StarRating from '../components/StarRating';
 import MapView from '../components/MapView';
 
@@ -10,6 +9,7 @@ export default function ProviderDashboard() {
   const [isEditing, setIsEditing] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
+  const [categories, setCategories] = useState([]);
 
   const [profile, setProfile] = useState({
     full_name: user?.full_name || '',
@@ -33,6 +33,19 @@ export default function ProviderDashboard() {
   const [formData, setFormData] = useState({ ...profile });
   const [loading, setLoading] = useState(true);
   const [isGeocoding, setIsGeocoding] = useState(false);
+  const [isGettingGPS, setIsGettingGPS] = useState(false);
+
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const { data, error } = await supabase.from('categories').select('*').order('id');
+        if (data && !error) setCategories(data);
+      } catch (err) {
+        console.error('Error fetching categories:', err);
+      }
+    };
+    fetchCategories();
+  }, []);
 
   useEffect(() => {
     const fetchProviderData = async () => {
@@ -116,6 +129,39 @@ export default function ProviderDashboard() {
     }));
   };
 
+  const handleGetCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      showNotification('❌ Tu navegador no soporta geolocalización');
+      return;
+    }
+    setIsGettingGPS(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const newLat = position.coords.latitude;
+        const newLng = position.coords.longitude;
+        setFormData(prev => ({ ...prev, lat: newLat, lng: newLng }));
+        // Reverse geocode para mostrar dirección
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${newLat}&lon=${newLng}&zoom=14`);
+          const data = await res.json();
+          if (data?.address) {
+            const addr = data.address;
+            const shortAddr = addr.suburb || addr.neighbourhood || addr.city_district || addr.city || addr.town || data.display_name.split(',')[0];
+            setFormData(prev => ({ ...prev, address: shortAddr, lat: newLat, lng: newLng }));
+          }
+        } catch {}
+        showNotification('📍 Ubicación actual detectada correctamente');
+        setIsGettingGPS(false);
+      },
+      (err) => {
+        console.error('GPS error:', err);
+        showNotification('❌ No se pudo obtener tu ubicación. Permití el acceso en el navegador.');
+        setIsGettingGPS(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
+
   const handleGeocode = async () => {
     if (!formData.address.trim()) return;
     setIsGeocoding(true);
@@ -138,10 +184,22 @@ export default function ProviderDashboard() {
     }
   };
 
-  const handleToggleAvailability = () => {
+  const handleToggleAvailability = async () => {
     const newStatus = !profile.is_available;
     setProfile(prev => ({ ...prev, is_available: newStatus }));
-    showNotification(newStatus ? '✅ Ahora estás visible para los clientes' : '⏸️ Tu perfil está oculto temporalmente');
+    
+    const { error } = await supabase.from('providers').update({
+      is_available: newStatus
+    }).eq('id', user.id);
+    
+    if (error) {
+       console.error('Error auto-saving availability:', error);
+       showNotification('❌ Error al actualizar estado: ' + error.message);
+       // Revert state on error
+       setProfile(prev => ({ ...prev, is_available: !newStatus }));
+    } else {
+       showNotification(newStatus ? '✅ Ahora estás visible para los clientes' : '⏸️ Tu perfil está oculto temporalmente');
+    }
   };
 
   const handleSave = async (e) => {
@@ -150,13 +208,15 @@ export default function ProviderDashboard() {
     
     try {
       // Guardar en profile (auth)
-      await supabase.from('profiles').update({
+      const { error: profileError } = await supabase.from('profiles').update({
         full_name: formData.full_name,
         avatar_url: formData.avatar_url
       }).eq('id', user.id);
       
+      if (profileError) throw profileError;
+      
       // Guardar en providers
-      await supabase.from('providers').update({
+      const { error: providerError } = await supabase.from('providers').update({
         category_id: formData.category_id,
         description: formData.description,
         experience_years: formData.experience_years,
@@ -168,6 +228,8 @@ export default function ProviderDashboard() {
         is_available: formData.is_available
       }).eq('id', user.id);
       
+      if (providerError) throw providerError;
+      
       setProfile({ ...formData });
       setIsEditing(false);
       showNotification('✅ Perfil actualizado con éxito');
@@ -176,7 +238,7 @@ export default function ProviderDashboard() {
       }
     } catch (err) {
       console.error('Error enviando a supabase', err);
-      showNotification('❌ Ocurrió un error al guardar');
+      showNotification('❌ Ocurrió un error al guardar: ' + err.message);
     }
   };
 
@@ -217,27 +279,39 @@ export default function ProviderDashboard() {
   };
 
   const handlePhotoUpload = () => {
-    selectAndUploadFile('portfolio', (url) => {
-      setProfile(prev => ({ ...prev, photos: [...prev.photos, url] }));
-      setFormData(prev => ({ ...prev, photos: [...prev.photos, url] }));
-      showNotification('✅ Foto agregada a tu portfolio');
+    selectAndUploadFile('portfolio', async (url) => {
+      const newPhotos = [...formData.photos, url];
+      setProfile(prev => ({ ...prev, photos: newPhotos }));
+      setFormData(prev => ({ ...prev, photos: newPhotos }));
       
       // Auto-save photos
-      supabase.from('providers').update({
-        photos: [...formData.photos, url]
+      const { error } = await supabase.from('providers').update({
+        photos: newPhotos
       }).eq('id', user.id);
+      
+      if (error) {
+        console.error('Error auto-saving photo:', error);
+        showNotification('❌ Error al guardar en base de datos: ' + error.message);
+      } else {
+        showNotification('✅ Foto agregada a tu portfolio');
+      }
     });
   };
 
-  const handleRemovePhoto = (index) => {
+  const handleRemovePhoto = async (index) => {
     const updatedPhotos = profile.photos.filter((_, i) => i !== index);
     setProfile(prev => ({ ...prev, photos: updatedPhotos }));
     setFormData(prev => ({ ...prev, photos: updatedPhotos }));
     
     // Auto-save photos array
-    supabase.from('providers').update({
+    const { error } = await supabase.from('providers').update({
       photos: updatedPhotos
     }).eq('id', user.id);
+    
+    if (error) {
+      console.error('Error auto-removing photo:', error);
+      showNotification('❌ Error al actualizar portfolio: ' + error.message);
+    }
   };
 
   const handleAvatarUpload = () => {
@@ -447,29 +521,41 @@ export default function ProviderDashboard() {
 
               <div className="form-group" style={{ gridColumn: '1 / -1' }}>
                 <label className="form-label">Ubicación (Ciudad o Barrio)</label>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <input
                     type="text"
                     name="address"
                     className="form-input"
+                    style={{ flex: 1, minWidth: 180 }}
                     value={formData.address}
                     onChange={handleChange}
                     onBlur={handleGeocode}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); handleGeocode(); } }}
                     placeholder="Ej: Palermo, Capital Federal"
                   />
-                  <button 
-                    type="button" 
-                    className="btn btn-secondary" 
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={handleGetCurrentLocation}
+                    disabled={isGettingGPS}
+                    title="Usar mi ubicación actual (GPS)"
+                    style={{ whiteSpace: 'nowrap' }}
+                  >
+                    {isGettingGPS ? '⏳ Obteniendo...' : '🎯 GPS'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
                     onClick={handleGeocode}
                     disabled={isGeocoding || !formData.address}
-                    title="Buscar coordenadas"
+                    title="Buscar por dirección"
                   >
-                    {isGeocoding ? '⏳' : '📍 Ubicar'}
+                    {isGeocoding ? '⏳' : '📍 Buscar'}
                   </button>
                 </div>
                 <p style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)', marginTop: '4px' }}>
-                  Ingresá tu zona para mostrarte en el mapa. Tus coordenadas (Lat: {formData.lat.toFixed(4)}, Lng: {formData.lng.toFixed(4)}) se usarán para calcular tu radio de cobertura.
+                  Usá el botón 🎯 GPS para detectar tu ubicación automáticamente, o escribí tu barrio y presioná 📍 Buscar.
+                  Coordenadas: Lat: {formData.lat.toFixed(4)}, Lng: {formData.lng.toFixed(4)}
                 </p>
               </div>
             </div>
@@ -677,16 +763,17 @@ export default function ProviderDashboard() {
             <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-md)' }}>
               Zona principal: <strong>{profile.address || 'Ubicación no especificada'}</strong> (Radio de cobertura: {profile.coverage_radius} km)
             </p>
-            <MapView 
+            <MapView
               providers={[{
                 ...profile,
                 id: 0,
                 color: providerColor,
                 distance: 0,
                 review_count: profile.review_count,
-              }]} 
-              height="250px" 
+              }]}
+              height="250px"
               center={[profile.lat, profile.lng]}
+              showUserMarker={false}
             />
           </div>
         </>

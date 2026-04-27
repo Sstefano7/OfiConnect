@@ -10,9 +10,16 @@ CREATE TABLE IF NOT EXISTS public.conversations (
   provider_id UUID REFERENCES public.providers(id) ON DELETE CASCADE NOT NULL,
   last_message TEXT DEFAULT '',
   last_message_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+  unread_client INTEGER DEFAULT 0,    -- mensajes no leídos por el cliente
+  unread_provider INTEGER DEFAULT 0,  -- mensajes no leídos por el proveedor
   created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
   UNIQUE(client_id, provider_id)
 );
+
+-- Si la tabla ya existe, agregar las columnas (idempotente)
+ALTER TABLE public.conversations
+  ADD COLUMN IF NOT EXISTS unread_client INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS unread_provider INTEGER DEFAULT 0;
 
 -- 2. Mensajes
 CREATE TABLE IF NOT EXISTS public.messages (

@@ -12,6 +12,8 @@ export default function RegisterPage() {
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState(null);
   const [successMessage, setSuccessMessage] = useState(null);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [showTermsModal, setShowTermsModal] = useState(false);
 
   const { register, error, clearError } = useAuth();
   const navigate = useNavigate();
@@ -25,6 +27,12 @@ export default function RegisterPage() {
     setLocalError(null);
     clearError();
     setSuccessMessage(null);
+    
+    if (!acceptedTerms) {
+      setLocalError('Debes aceptar los Términos y Condiciones para registrarte.');
+      return;
+    }
+    
     setLocalLoading(true);
 
     try {
@@ -37,8 +45,9 @@ export default function RegisterPage() {
             '¡Cuenta creada! Revisá tu correo y hacé clic en el enlace de confirmación para activar tu cuenta.'
           );
         } else {
-          // Auto-confirmed (email confirm disabled in Supabase) — navigate immediately
-          navigate(formData.user_type === 'provider' ? '/mi-perfil' : '/');
+          // Auto-confirmed
+          // Si es proveedor, llevarlo al Onboarding obligatorio
+          navigate(formData.user_type === 'provider' ? '/onboarding' : '/');
         }
       } else {
         setLocalError(error || 'Ocurrió un error al crear la cuenta.');
@@ -167,11 +176,33 @@ export default function RegisterPage() {
             />
           </div>
 
+          <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginTop: '10px', marginBottom: '20px' }}>
+            <input
+              type="checkbox"
+              id="terms"
+              checked={acceptedTerms}
+              onChange={(e) => setAcceptedTerms(e.target.checked)}
+              required
+              style={{ marginTop: '4px', cursor: 'pointer', width: '18px', height: '18px' }}
+            />
+            <label htmlFor="terms" style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+              He leído y acepto los{' '}
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(true)}
+                style={{ background: 'none', border: 'none', color: 'var(--blue)', textDecoration: 'underline', cursor: 'pointer', padding: 0, fontWeight: 600 }}
+              >
+                Términos y Condiciones
+              </button>
+              {' '}para el uso de la plataforma.
+            </label>
+          </div>
+
           <button
             id="register-submit"
             type="submit"
             className="btn btn-primary btn-block btn-lg"
-            disabled={localLoading}
+            disabled={localLoading || !acceptedTerms}
           >
             {localLoading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }}></span> : 'Crear Cuenta'}
           </button>
@@ -181,6 +212,35 @@ export default function RegisterPage() {
           ¿Ya tenés cuenta? <Link to="/login">Iniciá Sesión</Link>
         </div>
       </div>
+
+      {showTermsModal && (
+        <div className="modal-overlay" onClick={() => setShowTermsModal(false)}>
+          <div className="modal" onClick={e => e.stopPropagation()} style={{ maxWidth: 600, maxHeight: '85vh', overflowY: 'auto' }}>
+            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <h2>Términos y Condiciones</h2>
+              <button onClick={() => setShowTermsModal(false)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer' }}>✕</button>
+            </div>
+            <div className="modal-body" style={{ lineHeight: 1.6, color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+              <h3 style={{ color: 'var(--text-primary)', marginTop: '15px' }}>1. Naturaleza del Servicio</h3>
+              <p>OfiConnect actúa exclusivamente como un intermediario tecnológico que facilita el contacto entre usuarios (Clientes) y profesionales independientes (Prestadores). OfiConnect no es el empleador ni el contratista directo de los Prestadores.</p>
+
+              <h3 style={{ color: 'var(--text-primary)', marginTop: '15px' }}>2. Exención de Responsabilidad</h3>
+              <p>OfiConnect queda estrictamente exento de cualquier responsabilidad por daños, perjuicios, incumplimientos, accidentes, robo, mala praxis o cualquier otro inconveniente que pudiera surgir durante o como consecuencia de los trabajos realizados. Cualquier reclamo, garantía o disputa legal deberá resolverse de forma directa y exclusiva entre el Cliente y el Prestador.</p>
+
+              <h3 style={{ color: 'var(--text-primary)', marginTop: '15px' }}>3. Tarifas y Porcentajes</h3>
+              <p>Para el mantenimiento de la plataforma tecnológica, OfiConnect cobra una comisión del <strong>10%</strong> sobre el valor total del trabajo realizado (o retenida a través de la seña, según el modelo aplicable). Este porcentaje es aceptado al momento de utilizar la plataforma y registrarse. Las tarifas pueden estar sujetas a modificaciones notificadas previamente.</p>
+              
+              <h3 style={{ color: 'var(--text-primary)', marginTop: '15px' }}>4. Veracidad de la Información</h3>
+              <p>Los usuarios garantizan que la información proporcionada (identidad, certificaciones, ubicación) es verdadera, exacta y actual, asumiendo plena responsabilidad civil y penal en caso de fraude, engaño o suplantación de identidad.</p>
+            </div>
+            <div className="modal-actions" style={{ marginTop: '20px', paddingTop: '15px', borderTop: '1px solid var(--border-color)' }}>
+              <button className="btn btn-primary btn-block" onClick={() => { setAcceptedTerms(true); setShowTermsModal(false); }}>
+                Aceptar Términos
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

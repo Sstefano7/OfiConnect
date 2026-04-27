@@ -249,7 +249,7 @@ export default function ProviderDetailPage() {
           {/* Actions */}
           <div className="provider-detail-actions">
             <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => navigate(`/chat/${provider.id}`)}>
-              💬 Chatear
+              💬 Escribir y Pedir Presupuesto
             </button>
             <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={() => setShowPhone(!showPhone)}>
               📞 {showPhone ? provider.phone : 'Ver teléfono'}
@@ -267,7 +267,12 @@ export default function ProviderDetailPage() {
       {/* Location Map */}
       <div className="provider-detail-section">
         <h3>📍 Ubicación y Zona de Cobertura</h3>
-        <MapView providers={[provider]} height="250px" />
+        <MapView
+          providers={[provider]}
+          height="250px"
+          center={[provider.lat || -34.6037, provider.lng || -58.3816]}
+          showUserMarker={false}
+        />
       </div>
 
       {/* Reviews */}

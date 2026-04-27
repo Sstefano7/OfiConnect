@@ -7,6 +7,8 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [totalUnread, setTotalUnread] = useState(0);
+  const [connectionSlow, setConnectionSlow] = useState(false); // true cuando Supabase tarda (cold start)
 
   // Fetch complete user profile from the database.
   // IMPORTANT: always returns a user object — never null — so the app never
@@ -48,78 +50,136 @@ export function AuthProvider({ children }) {
 
   // Check initial session & subscribe to auth changes
   useEffect(() => {
-    // If Supabase is not configured, skip auth and let user see the login page
     if (!supabaseConfigured) {
       console.warn('⚠️ Supabase no configurado. Saltando autenticación.');
       setLoading(false);
       return;
     }
 
+    let isMounted = true;
     let authTimeout;
+    let slowTimeout;
 
-    const initializeAuth = async () => {
+    const setupAuth = async () => {
       setLoading(true);
 
-      // Safety timeout: if getSession() hangs for more than 15 seconds, stop loading
+      // Avisamos al usuario a los 5s que la conexión es lenta (cold start de Supabase).
+      // A los 12s desistimos y dejamos la UI libre para no bloquear la pantalla.
+      slowTimeout = setTimeout(() => {
+        if (isMounted) setConnectionSlow(true);
+      }, 5000);
+
       authTimeout = setTimeout(() => {
-        console.warn('⚠️ Auth initialization timed out after 15s');
-        setLoading(false);
-      }, 15000);
+        if (isMounted) {
+          console.warn('⚠️ Auth initialization timeout (12s) - Posible Cold Start en Supabase.');
+          setConnectionSlow(false);
+          setLoading(false);
+        }
+      }, 12000);
 
       try {
         const { data, error } = await supabase.auth.getSession();
-        
         if (error) throw error;
 
-        if (data?.session?.user) {
+        if (data?.session?.user && isMounted) {
           const profile = await getProfile(data.session.user);
-          setUser(profile);
-        } else {
+          if (isMounted) setUser(profile);
+        } else if (isMounted) {
           setUser(null);
         }
       } catch (err) {
         console.error('Auth Init Error:', err);
-        setUser(null);
+        if (isMounted) setUser(null);
       } finally {
         clearTimeout(authTimeout);
-        setLoading(false);
+        clearTimeout(slowTimeout);
+        if (isMounted) {
+          setConnectionSlow(false);
+          setLoading(false);
+        }
       }
     };
 
-    initializeAuth();
+    setupAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      // Only block the UI for login/logout events; token refreshes etc. are transparent
+      // Ignoramos INITIAL_SESSION porque setupAuth ya lo maneja
+      if (event === 'INITIAL_SESSION') return;
+      
       const isAuthEvent = event === 'SIGNED_IN' || event === 'SIGNED_OUT';
       if (isAuthEvent) setLoading(true);
 
-      const eventTimeout = setTimeout(() => {
-        console.warn('⚠️ onAuthStateChange handler timed out');
-        setLoading(false);
-      }, 12000);
-
       try {
-        if (session?.user) {
+        if (session?.user && isMounted) {
           const profile = await getProfile(session.user);
-          setUser(profile); // profile is always a valid object now (never null)
-        } else {
+          if (isMounted) setUser(profile);
+        } else if (isMounted) {
           setUser(null);
         }
       } catch (err) {
         console.error('Auth State Change Error:', err);
-        // En caso de error en el handler, aseguramos que loading nunca quede atascado
-        setUser(null);
+        if (isMounted) setUser(null);
       } finally {
-        clearTimeout(eventTimeout);
-        setLoading(false); // Siempre liberamos loading, independiente del evento
+        if (isMounted) setLoading(false);
       }
     });
 
     return () => {
+      isMounted = false;
       clearTimeout(authTimeout);
+      clearTimeout(slowTimeout);
       subscription?.unsubscribe();
     };
   }, []);
+
+  // Poll over unread messages globally 
+  useEffect(() => {
+    if (!user) {
+      setTotalUnread(0);
+      return;
+    }
+    
+    let isMounted = true;
+    
+    const fetchUnread = async () => {
+      try {
+        const isProvider = user.user_type === 'provider';
+        const unreadColumn = isProvider ? 'unread_provider' : 'unread_client';
+        const filterColumn = isProvider ? 'provider_id' : 'client_id';
+        
+        const { data, error } = await supabase
+          .from('conversations')
+          .select(unreadColumn)
+          .eq(filterColumn, user.id);
+          
+        if (error) throw error;
+        
+        const sum = data.reduce((acc, curr) => acc + (curr[unreadColumn] || 0), 0);
+        if (isMounted) setTotalUnread(sum);
+      } catch (err) {
+        console.error('Error fetching unread count:', err);
+      }
+    };
+
+    fetchUnread();
+    
+    // Subscribe to realtime conversations table to catch unread increments
+    const channel = supabase.channel('global-unread-listener')
+      .on('postgres_changes', { 
+        event: 'UPDATE', 
+        schema: 'public', 
+        table: 'conversations',
+        filter: user.user_type === 'provider' ? `provider_id=eq.${user.id}` : `client_id=eq.${user.id}`
+      }, () => {
+        fetchUnread(); // Recalculate on any update to our conversations
+      })
+      .subscribe();
+      
+    return () => {
+      isMounted = false;
+      supabase.removeChannel(channel);
+    };
+  }, [user]);
 
   const login = useCallback(async (email, password) => {
     // Do NOT touch global loading here - that would hide the login page while submitting.
@@ -217,7 +277,7 @@ export function AuthProvider({ children }) {
   const clearError = useCallback(() => setError(null), []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, login, loginWithGoogle, register, logout, clearError, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, error, login, loginWithGoogle, register, logout, clearError, updateUser, totalUnread, connectionSlow }}>
       {children}
     </AuthContext.Provider>
   );
