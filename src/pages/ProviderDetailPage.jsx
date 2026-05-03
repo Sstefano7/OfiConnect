@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import StarRating from '../components/StarRating';
 import MapView from '../components/MapView';
+import VerificationBadge from '../components/VerificationBadge';
 
 export default function ProviderDetailPage() {
   const { id } = useParams();
@@ -15,6 +16,8 @@ export default function ProviderDetailPage() {
   const [providerReviews, setProviderReviews] = useState([]);
   const [showPhone, setShowPhone] = useState(false);
   const [showToast, setShowToast] = useState(false);
+  const [canReview, setCanReview] = useState(false); // true si el usuario tiene reserva released con este proveedor
+  const [alreadyReviewed, setAlreadyReviewed] = useState(false);
   
   const [provider, setProvider] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -48,7 +51,9 @@ export default function ProviderDetailPage() {
             jobs_completed: pData.jobs_completed || 0,
             phone: pData.phone || 'No especificado',
             lat: pData.lat,
-            lng: pData.lng
+            lng: pData.lng,
+            verification_status: pData.verification_status || 'unverified',
+            matriculation_status: pData.matriculation_status || 'none',
           });
         }
 
@@ -70,6 +75,27 @@ export default function ProviderDetailPage() {
             images: typeof r.images === 'string' ? JSON.parse(r.images) : r.images,
             date: new Date(r.created_at).toLocaleDateString()
           })));
+        }
+
+        // Verificar si el usuario autenticado puede dejar reseña
+        if (user) {
+          const { data: bookingCheck } = await supabase
+            .from('bookings')
+            .select('id')
+            .eq('client_id', user.id)
+            .eq('provider_id', id)
+            .eq('status', 'released')
+            .limit(1);
+          setCanReview(bookingCheck && bookingCheck.length > 0);
+
+          // Verificar si ya dejó reseña para esta reserva
+          const { data: reviewCheck } = await supabase
+            .from('reviews')
+            .select('id')
+            .eq('client_id', user.id)
+            .eq('provider_id', id)
+            .limit(1);
+          setAlreadyReviewed(reviewCheck && reviewCheck.length > 0);
         }
       } catch (err) {
         console.error('Error cargando perfil:', err);
@@ -227,6 +253,11 @@ export default function ProviderDetailPage() {
             <span className={`provider-card-badge ${provider.is_available ? 'available' : 'unavailable'}`}>
               {provider.is_available ? '● Disponible' : '● Ocupado'}
             </span>
+            <VerificationBadge
+              verificationStatus={provider.verification_status}
+              matriculationStatus={provider.matriculation_status}
+              size="md"
+            />
           </div>
           <p className="provider-detail-category">{provider.category_name}</p>
 
@@ -279,9 +310,22 @@ export default function ProviderDetailPage() {
       <div className="provider-detail-section">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-md)' }}>
           <h3>Reseñas ({providerReviews.length})</h3>
-          <button className="btn btn-secondary btn-sm" onClick={() => setShowReviewForm(!showReviewForm)}>
-            ✏️ Escribir reseña
-          </button>
+          {alreadyReviewed ? (
+            <span style={{ fontSize: '0.82rem', color: '#2ecc71', fontWeight: 600 }}>✅ Ya dejaste tu reseña</span>
+          ) : canReview ? (
+            <button className="btn btn-secondary btn-sm" onClick={() => setShowReviewForm(!showReviewForm)}>
+              ✏️ Escribir reseña
+            </button>
+          ) : (
+            <button
+              className="btn btn-secondary btn-sm"
+              disabled
+              title="Solo podés calificar a un prestador con quien completaste una reserva"
+              style={{ opacity: 0.5, cursor: 'not-allowed' }}
+            >
+              ✏️ Escribir reseña
+            </button>
+          )}
         </div>
 
         {/* Review Form */}

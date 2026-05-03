@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom';
+import VerificationBadge from './VerificationBadge';
 
 export default function ProviderCard({ provider }) {
   const navigate = useNavigate();
@@ -60,6 +61,15 @@ export default function ProviderCard({ provider }) {
         <span className={`provider-card-badge ${provider.is_available ? 'available' : 'unavailable'}`}>
           {provider.is_available ? '● Disponible' : '● Ocupado'}
         </span>
+        {(provider.verification_status === 'verified' || provider.matriculation_status === 'matriculated') && (
+          <span style={{ position: 'absolute', top: 8, left: 8 }}>
+            <VerificationBadge
+              verificationStatus={provider.verification_status}
+              matriculationStatus={provider.matriculation_status}
+              showLabel={false}
+            />
+          </span>
+        )}
         <span className="provider-card-category-tag">
           {provider.category_name}
         </span>

@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import MapView from '../components/MapView';
+import ReviewModal from '../components/ReviewModal';
+import DisputeModal from '../components/DisputeModal';
+import ClientRiskBadge from '../components/ClientRiskBadge';
 
 const STATUS_LABELS = {
   pending_payment:         { label: 'Esperando pago',           color: '#FFD700', icon: '⏳' },
@@ -408,12 +411,17 @@ export default function BookingsListPage() {
   const [liveLocations, setLiveLocations] = useState({});
   const [view, setView] = useState('list'); // 'list' | 'agenda'
 
+  // Review & Dispute modals
+  const [reviewModal, setReviewModal] = useState(null); // booking object or null
+  const [disputeModal, setDisputeModal] = useState(null); // booking object or null
+  const [reviewedBookings, setReviewedBookings] = useState(new Set()); // IDs ya calificados
+
   useEffect(() => {
     const fetchBookings = async () => {
       const query = isProvider
         ? supabase
             .from('bookings')
-            .select(`*, profiles!bookings_client_id_fkey(full_name)`)
+            .select(`*, profiles!bookings_client_id_fkey(full_name, client_rating, client_review_count, dispute_count, risk_level)`)
             .eq('provider_id', user.id)
             .order('created_at', { ascending: false })
         : supabase
@@ -427,6 +435,20 @@ export default function BookingsListPage() {
       setLoading(false);
     };
     if (user) fetchBookings();
+
+    // Cargar qué reservas ya fueron calificadas por este usuario
+    const fetchReviewed = async () => {
+      if (!user) return;
+      const table = isProvider ? 'client_reviews' : 'reviews';
+      const col = isProvider ? 'provider_id' : 'client_id';
+      const { data } = await supabase
+        .from(table)
+        .select('booking_id')
+        .eq(col, user.id)
+        .not('booking_id', 'is', null);
+      if (data) setReviewedBookings(new Set(data.map(r => r.booking_id)));
+    };
+    fetchReviewed();
   }, [user, isProvider]);
 
   // Realtime: watch bookings table
@@ -570,6 +592,11 @@ export default function BookingsListPage() {
                 : booking.providers?.profiles?.full_name;
               const provCategory = isProvider ? 'Cliente' : booking.providers?.categories?.name;
               const isPaid = ['paid_escrow', 'in_progress', 'completed_by_provider', 'completed_by_client', 'released'].includes(booking.status);
+              const isReleased = booking.status === 'released';
+              const alreadyReviewed = reviewedBookings.has(booking.id);
+
+              // Datos de riesgo del cliente (solo visibles para prestadores)
+              const clientProfile = booking.profiles;
 
               return (
                 <div key={booking.id} className="card" style={{ padding: 'var(--space-lg)', cursor: 'pointer' }}>
@@ -582,6 +609,15 @@ export default function BookingsListPage() {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-sm)', flexWrap: 'wrap', marginBottom: 4 }}>
                         <strong>{provName || (isProvider ? 'Cliente' : 'Prestador')}</strong>
                         <span style={{ color: 'var(--text-tertiary)', fontSize: '0.82rem' }}>• {provCategory}</span>
+                        {/* Badge de riesgo del cliente — solo para prestadores */}
+                        {isProvider && clientProfile && (
+                          <ClientRiskBadge
+                            riskLevel={clientProfile.risk_level || 'normal'}
+                            clientRating={clientProfile.client_rating}
+                            clientReviewCount={clientProfile.client_review_count || 0}
+                            disputeCount={clientProfile.dispute_count || 0}
+                          />
+                        )}
                       </div>
                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: 4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                         {booking.description}
@@ -671,6 +707,63 @@ export default function BookingsListPage() {
                         </div>
                       )}
 
+                      {/* Disputa en curso — countdown */}
+                      {booking.status === 'disputed' && (() => {
+                        let autoRelease = null;
+                        try { const n = JSON.parse(booking.notes); autoRelease = n?.auto_release_at; } catch {}
+                        const hoursLeft = autoRelease
+                          ? Math.max(0, Math.round((new Date(autoRelease) - new Date()) / 3600000))
+                          : null;
+                        return (
+                          <div style={{
+                            marginBottom: 'var(--space-lg)',
+                            padding: 'var(--space-md)',
+                            background: 'rgba(255,71,87,0.07)',
+                            border: '1px solid rgba(255,71,87,0.25)',
+                            borderRadius: 'var(--radius-md)',
+                          }}>
+                            <p style={{ color: '#FF4757', fontWeight: 600, fontSize: '0.9rem', marginBottom: 4 }}>
+                              ⏸ Disputa en curso — pago congelado
+                            </p>
+                            {hoursLeft !== null && (
+                              <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                                El pago se liberará automáticamente al prestador en aprox. <strong>{hoursLeft}hs</strong> si no hay acuerdo.
+                              </p>
+                            )}
+                            <p style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', marginTop: 6 }}>
+                              ⚖️ OfiConnect no interviene en disputas. Podés resolver el conflicto por los canales legales correspondientes.
+                            </p>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Calificación post-servicio */}
+                      {isReleased && (
+                        <div style={{ marginBottom: 'var(--space-lg)' }}>
+                          {alreadyReviewed ? (
+                            <div style={{
+                              padding: 'var(--space-sm) var(--space-md)',
+                              background: 'rgba(46,204,113,0.08)',
+                              border: '1px solid rgba(46,204,113,0.2)',
+                              borderRadius: 'var(--radius-md)',
+                              fontSize: '0.85rem',
+                              color: '#2ecc71',
+                              fontWeight: 600,
+                            }}>
+                              ✅ Ya calificaste esta reserva
+                            </div>
+                          ) : (
+                            <button
+                              className="btn btn-primary btn-sm"
+                              style={{ background: 'linear-gradient(135deg, #FFD700, #f39c12)', color: '#1a1a1a', border: 'none' }}
+                              onClick={(e) => { e.stopPropagation(); setReviewModal(booking); }}
+                            >
+                              ⭐ Calificar {isProvider ? 'al cliente' : 'al prestador'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       {/* Actions */}
                       <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
                         {/* Provider actions */}
@@ -714,11 +807,11 @@ export default function BookingsListPage() {
                           </button>
                         )}
 
-                        {/* Dispute */}
+                        {/* Dispute — ahora abre modal */}
                         {['paid_escrow', 'in_progress', 'completed_by_provider'].includes(booking.status) && (
                           <button
                             className="btn btn-secondary btn-sm"
-                            onClick={() => handleAction(booking.id, 'disputed')}
+                            onClick={(e) => { e.stopPropagation(); setDisputeModal(booking); }}
                             disabled={processing === booking.id}
                             style={{ color: 'var(--red)', borderColor: 'var(--red)' }}
                           >
@@ -733,6 +826,33 @@ export default function BookingsListPage() {
             })}
           </div>
         )
+      )}
+
+      {/* Modal de calificación */}
+      {reviewModal && (
+        <ReviewModal
+          booking={reviewModal}
+          isProvider={isProvider}
+          onClose={() => setReviewModal(null)}
+          onSuccess={() => {
+            setReviewedBookings(prev => new Set([...prev, reviewModal.id]));
+            setReviewModal(null);
+          }}
+        />
+      )}
+
+      {/* Modal de disputa */}
+      {disputeModal && (
+        <DisputeModal
+          booking={disputeModal}
+          onClose={() => setDisputeModal(null)}
+          onSuccess={() => {
+            setBookings(prev => prev.map(b =>
+              b.id === disputeModal.id ? { ...b, status: 'disputed' } : b
+            ));
+            setDisputeModal(null);
+          }}
+        />
       )}
     </div>
   );

@@ -6,6 +6,7 @@ export default function Layout() {
   const { user, logout, totalUnread } = useAuth();
   const navigate = useNavigate();
   const isProvider = user?.user_type === 'provider';
+  const isAdmin = user?.id === import.meta.env.VITE_ADMIN_UID;
   
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -58,6 +59,11 @@ export default function Layout() {
             <NavLink to="/reservas" className={({ isActive }) => isActive ? 'active' : ''}>
               Reservas
             </NavLink>
+            {isAdmin && (
+              <NavLink to="/admin/verificacion" className={({ isActive }) => isActive ? 'active' : ''} style={{ color: 'var(--orange)', fontWeight: 'bold' }}>
+                🛡️ Panel Admin
+              </NavLink>
+            )}
           </div>
 
           <div className="navbar-user" ref={dropdownRef} style={{ position: 'relative' }}>
@@ -80,9 +86,14 @@ export default function Layout() {
                 <div className="user-dropdown-header">
                   <strong>{user?.full_name}</strong>
                   <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>
-                    {isProvider ? 'Proveedor de Servicio' : 'Cliente'}
+                    {isAdmin ? 'Administrador' : isProvider ? 'Proveedor de Servicio' : 'Cliente'}
                   </span>
                 </div>
+                {isAdmin && (
+                  <button onClick={() => { setIsMenuOpen(false); navigate('/admin/verificacion'); }} className="user-dropdown-item">
+                    🛡️ Panel Admin
+                  </button>
+                )}
                 {isProvider && (
                   <button onClick={() => { setIsMenuOpen(false); navigate('/mi-perfil'); }} className="user-dropdown-item">
                     🛠️ Mi Perfil
@@ -124,6 +135,12 @@ export default function Layout() {
             <span className="nav-icon">📋</span>
             <span>Reservas</span>
           </NavLink>
+          {isAdmin && (
+            <NavLink to="/admin/verificacion" className={({ isActive }) => `mobile-nav-item ${isActive ? 'active' : ''}`}>
+              <span className="nav-icon">🛡️</span>
+              <span>Admin</span>
+            </NavLink>
+          )}
         </div>
       </nav>
     </div>

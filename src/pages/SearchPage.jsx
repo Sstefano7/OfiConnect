@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { calculateDistance } from '../lib/geo';
 import ProviderCard from '../components/ProviderCard';
 import MapView from '../components/MapView';
+import VerificationBadge from '../components/VerificationBadge';
 
 export default function SearchPage() {
   const [searchParams] = useSearchParams();
@@ -12,6 +13,7 @@ export default function SearchPage() {
   const [viewMode, setViewMode] = useState('grid'); // 'grid', 'list', 'map'
   const [searchQuery, setSearchQuery] = useState('');
   const [showAvailableOnly, setShowAvailableOnly] = useState(false);
+  const [verificationFilter, setVerificationFilter] = useState('verified'); // 'all' | 'verified' | 'matriculated'
   const [gpsError, setGpsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState([-34.6037, -58.3816]); // Default: Buenos Aires
@@ -56,7 +58,9 @@ export default function SearchPage() {
             review_count: p.review_count,
             lat: p.lat,
             lng: p.lng,
-            coverage_radius: p.coverage_radius || 5 // Valor por defecto si no tienen
+            coverage_radius: p.coverage_radius || 5,
+            verification_status: p.verification_status || 'unverified',
+            matriculation_status: p.matriculation_status || 'none',
           }));
           setProviders(formatted);
         }
@@ -95,6 +99,13 @@ export default function SearchPage() {
   const filteredProviders = useMemo(() => {
     let result = [...providers];
 
+    // Filtro de verificación
+    if (verificationFilter === 'verified') {
+      result = result.filter(p => p.verification_status === 'verified' || p.matriculation_status === 'matriculated');
+    } else if (verificationFilter === 'matriculated') {
+      result = result.filter(p => p.matriculation_status === 'matriculated');
+    }
+
     if (selectedCategory) {
       result = result.filter(p => p.category_id === selectedCategory);
     }
@@ -118,15 +129,18 @@ export default function SearchPage() {
       distance: calculateDistance(userLocation[0], userLocation[1], p.lat, p.lng)
     }));
 
-    // Ordenar por distancia
+    // Ordenar: certificados primero, luego verificados, luego por distancia
     result.sort((a, b) => {
+      const rankA = a.matriculation_status === 'matriculated' ? 0 : a.verification_status === 'verified' ? 1 : 2;
+      const rankB = b.matriculation_status === 'matriculated' ? 0 : b.verification_status === 'verified' ? 1 : 2;
+      if (rankA !== rankB) return rankA - rankB;
       const distA = a.distance === '-' ? Infinity : parseFloat(a.distance);
       const distB = b.distance === '-' ? Infinity : parseFloat(b.distance);
       return distA - distB;
     });
     
     return result;
-  }, [providers, selectedCategory, searchQuery, showAvailableOnly, userLocation]);
+  }, [providers, selectedCategory, searchQuery, showAvailableOnly, userLocation, verificationFilter]);
 
   return (
     <div className="search-page">
@@ -159,6 +173,28 @@ export default function SearchPage() {
         </div>
       )}
 
+      {/* Filtros de verificación */}
+      <div style={{ marginBottom: 'var(--space-md)' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', fontWeight: 600, marginRight: 4 }}>Mostrar:</span>
+          {[
+            { key: 'verified', label: '✅ Verificados', title: 'Prestadores con identidad confirmada' },
+            { key: 'matriculated', label: '🎓 Certificados', title: 'Prestadores con certificación profesional' },
+            { key: 'all', label: 'Todos', title: 'Incluye prestadores sin verificar' },
+          ].map(opt => (
+            <button
+              key={opt.key}
+              title={opt.title}
+              className={`filter-chip ${verificationFilter === opt.key ? 'active' : ''}`}
+              onClick={() => setVerificationFilter(opt.key)}
+              style={opt.key === 'all' ? { opacity: 0.7 } : {}}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Filters */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-lg)', flexWrap: 'wrap', gap: 'var(--space-sm)' }}>
         <div className="search-filters">
@@ -166,7 +202,7 @@ export default function SearchPage() {
             className={`filter-chip ${!selectedCategory ? 'active' : ''}`}
             onClick={() => setSelectedCategory(null)}
           >
-            Todos
+            Todos los oficios
           </button>
           {categories.map(cat => (
             <button
@@ -255,7 +291,14 @@ export default function SearchPage() {
                 {provider.full_name.split(' ').map(n => n[0]).join('').toUpperCase()}
               </div>
               <div className="provider-list-info">
-                <div className="provider-list-name">{provider.full_name}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div className="provider-list-name">{provider.full_name}</div>
+                  <VerificationBadge
+                    verificationStatus={provider.verification_status}
+                    matriculationStatus={provider.matriculation_status}
+                    showLabel={false}
+                  />
+                </div>
                 <div className="provider-list-category">
                   {provider.category_name} • {provider.experience_years} años exp.
                   {!provider.is_available && <span style={{ color: 'var(--red)', marginLeft: '8px' }}>● Ocupado</span>}

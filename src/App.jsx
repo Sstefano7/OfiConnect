@@ -13,6 +13,7 @@ import BookingPage from './pages/BookingPage';
 import BookingsListPage from './pages/BookingsListPage';
 import PaymentResultPage from './pages/PaymentResultPage';
 import ProviderOnboarding from './pages/ProviderOnboarding';
+import AdminVerificationPage from './pages/AdminVerificationPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -77,6 +78,7 @@ function AppRoutes() {
         <Route path="checkout/:bookingId" element={<BookingPage />} />
         <Route path="reservas" element={<BookingsListPage />} />
         <Route path="payment-result" element={<PaymentResultPage />} />
+        <Route path="admin/verificacion" element={<AdminVerificationPage />} />
       </Route>
 
       {/* Fallback */}
