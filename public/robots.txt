@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://oficonnect.vercel.app/sitemap.xml
