@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import TurnstileWidget from '../components/TurnstileWidget';
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
 export default function RegisterPage() {
   const [formData, setFormData] = useState({
@@ -14,6 +17,7 @@ export default function RegisterPage() {
   const [successMessage, setSuccessMessage] = useState(null);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState(null);
 
   const { register, error, clearError } = useAuth();
   const navigate = useNavigate();
@@ -31,6 +35,25 @@ export default function RegisterPage() {
     if (!acceptedTerms) {
       setLocalError('Debes aceptar los Términos y Condiciones para registrarte.');
       return;
+    }
+
+    // Verify captcha
+    if (import.meta.env.VITE_TURNSTILE_SITE_KEY) {
+      if (!captchaToken) {
+        setLocalError('Completá la verificación de seguridad.');
+        return;
+      }
+      const captchaRes = await fetch(`${SUPABASE_URL}/functions/v1/verify-turnstile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: captchaToken }),
+      });
+      const captchaData = await captchaRes.json();
+      if (!captchaData.success) {
+        setLocalError('Verificación de seguridad fallada. Intentá de nuevo.');
+        setCaptchaToken(null);
+        return;
+      }
     }
     
     setLocalLoading(true);
@@ -175,6 +198,8 @@ export default function RegisterPage() {
               minLength={8}
             />
           </div>
+
+          <TurnstileWidget onVerify={setCaptchaToken} />
 
           <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginTop: '10px', marginBottom: '20px' }}>
             <input

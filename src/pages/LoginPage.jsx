@@ -1,12 +1,16 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import TurnstileWidget from '../components/TurnstileWidget';
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState(null);
+  const [captchaToken, setCaptchaToken] = useState(null);
   const { login, loginWithGoogle, error, clearError, user } = useAuth();
 
   useEffect(() => {
@@ -17,6 +21,26 @@ export default function LoginPage() {
     e.preventDefault();
     setLocalError(null);
     clearError();
+
+    // Verify captcha
+    if (import.meta.env.VITE_TURNSTILE_SITE_KEY) {
+      if (!captchaToken) {
+        setLocalError('Completá la verificación de seguridad.');
+        return;
+      }
+      const captchaRes = await fetch(`${SUPABASE_URL}/functions/v1/verify-turnstile`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: captchaToken }),
+      });
+      const captchaData = await captchaRes.json();
+      if (!captchaData.success) {
+        setLocalError('Verificación de seguridad fallada. Intentá de nuevo.');
+        setCaptchaToken(null);
+        return;
+      }
+    }
+
     setLocalLoading(true);
     try {
       const success = await login(email, password);
@@ -89,6 +113,7 @@ export default function LoginPage() {
 
           {/* Form */}
           <form onSubmit={handleSubmit}>
+            <TurnstileWidget onVerify={setCaptchaToken} />
             <div className="form-group">
               <label className="form-label">📧 Email</label>
               <input
