@@ -20,6 +20,8 @@ export default function SearchPage() {
   
   const [categories, setCategories] = useState([]);
   const [providers, setProviders] = useState([]);
+  const [visibleCount, setVisibleCount] = useState(20);
+  const PAGE_SIZE = 20;
 
   useEffect(() => {
     const fetchData = async () => {
@@ -75,6 +77,7 @@ export default function SearchPage() {
 
     fetchData();
 
+    setVisibleCount(20);
     const catId = searchParams.get('category');
     const q = searchParams.get('q');
     if (catId) setSelectedCategory(parseInt(catId));
@@ -280,10 +283,7 @@ export default function SearchPage() {
         </div>
       ) : viewMode === 'list' ? (
         <div>
-          {filteredProviders.map(provider => (
-            <div
-              key={provider.id}
-              className="provider-list-item"
+          {filteredProviders.slice(0, visibleCount).map(provider => (
               onClick={() => navigate(`/provider/${provider.id}`)}
             >
               <div
@@ -317,9 +317,20 @@ export default function SearchPage() {
         </div>
       ) : (
         <div className="providers-grid">
-          {filteredProviders.map(provider => (
+          {filteredProviders.slice(0, visibleCount).map(provider => (
             <ProviderCard key={provider.id} provider={provider} />
           ))}
+        </div>
+      )}
+
+      {filteredProviders.length > visibleCount && (
+        <div style={{ textAlign: 'center', marginTop: 'var(--space-xl)' }}>
+          <button
+            className="btn btn-secondary"
+            onClick={() => setVisibleCount(prev => prev + PAGE_SIZE)}
+          >
+            Cargar más ({filteredProviders.length - visibleCount} restantes)
+          </button>
         </div>
       )}
     </div>
