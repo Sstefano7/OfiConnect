@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 
 const AuthContext = createContext(null);
@@ -266,27 +266,64 @@ export function AuthProvider({ children }) {
     setError(null);
   }, []);
 
+  const userRef = useRef(user);
+  userRef.current = user;
+
   const updateUser = useCallback(async (updates) => {
-    if (!user) return;
+    const currentUser = userRef.current;
+    if (!currentUser) return;
     try {
       const { error } = await supabase
         .from('profiles')
         .update(updates)
-        .eq('id', user.id);
+        .eq('id', currentUser.id);
         
       if (error) throw error;
       
-      // Update local state
       setUser(prev => ({ ...prev, ...updates }));
     } catch (err) {
       console.error('Error updating profile:', err);
     }
-  }, [user]);
+  }, []);
 
   const clearError = useCallback(() => setError(null), []);
 
+  const stableUser = useMemo(() => user, [
+    user?.id,
+    user?.email,
+    user?.full_name,
+    user?.user_type,
+    user?.avatar_url,
+  ]);
+
+  const contextValue = useMemo(() => ({
+    user: stableUser,
+    loading,
+    error,
+    login,
+    loginWithGoogle,
+    register,
+    logout,
+    clearError,
+    updateUser,
+    totalUnread,
+    connectionSlow,
+  }), [
+    stableUser,
+    loading,
+    error,
+    login,
+    loginWithGoogle,
+    register,
+    logout,
+    clearError,
+    updateUser,
+    totalUnread,
+    connectionSlow,
+  ]);
+
   return (
-    <AuthContext.Provider value={{ user, loading, error, login, loginWithGoogle, register, logout, clearError, updateUser, totalUnread, connectionSlow }}>
+    <AuthContext.Provider value={contextValue}>
       {children}
     </AuthContext.Provider>
   );

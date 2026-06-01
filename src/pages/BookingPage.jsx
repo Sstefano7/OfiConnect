@@ -47,7 +47,7 @@ export default function BookingPage() {
       }
     };
     fetchBooking();
-  }, [bookingId, user]);
+  }, [bookingId, user?.id]);
 
   const handlePayDeposit = async () => {
     if (!booking) return;

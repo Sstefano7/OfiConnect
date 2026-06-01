@@ -300,7 +300,7 @@ export default function ChatPage() {
     } finally {
       setSending(false);
     }
-  }, [newMessage, activeChatId, user, sending, mergeChat]);
+  }, [newMessage, activeChatId, user?.id, sending, mergeChat]);
 
   const handleSendQuote = async (e) => {
     e.preventDefault();
