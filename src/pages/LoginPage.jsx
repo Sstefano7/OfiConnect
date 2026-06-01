@@ -45,8 +45,9 @@ export default function LoginPage() {
     setLocalLoading(true);
     try {
       const success = await login(email, password);
+      setLocalLoading(false);
       if (!success) {
-        setLocalLoading(false);
+        return;
       }
     } catch (err) {
       setLocalError(err.message);
