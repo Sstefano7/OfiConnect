@@ -82,7 +82,7 @@ export default function ReviewModal({ booking, isProvider, onClose, onSuccess })
           booking_id: booking.id,
           rating,
           comment: comment.trim(),
-          images: JSON.stringify([]),
+          images: [],
         });
         if (dbError) {
           if (dbError.code === '23505') {

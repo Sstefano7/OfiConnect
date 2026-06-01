@@ -74,7 +74,7 @@ export default function ProviderDetailPage() {
             client_name: r.profiles?.full_name || 'Cliente anónimo',
             rating: r.rating,
             comment: r.comment,
-            images: typeof r.images === 'string' ? JSON.parse(r.images) : r.images,
+            images: r.images || [],
             date: new Date(r.created_at).toLocaleDateString()
           })));
         }
@@ -182,7 +182,7 @@ export default function ProviderDetailPage() {
         provider_id: provider.id,
         rating: newReview.rating,
         comment: newReview.comment,
-        images: JSON.stringify(newReview.images)
+        images: newReview.images
       }]).select(`id, rating, comment, images, created_at, profiles(full_name)`).single();
 
       if (error) throw error;
