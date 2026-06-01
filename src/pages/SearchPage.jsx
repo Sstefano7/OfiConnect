@@ -287,6 +287,8 @@ export default function SearchPage() {
       ) : viewMode === 'list' ? (
         <div>
           {filteredProviders.slice(0, visibleCount).map(provider => (
+            <div
+              className="provider-list-item"
               onClick={() => navigate(`/provider/${provider.id}`)}
             >
               <div

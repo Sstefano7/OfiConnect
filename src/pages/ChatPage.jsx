@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { calcDeposit } from '../services/mercadopago';
+import { detectContactInfo } from '../lib/contactFilter';
 
 export default function ChatPage() {
   const { providerId } = useParams();
@@ -23,6 +24,8 @@ export default function ChatPage() {
   const messagesEndRef = useRef(null);
   const realtimeRef = useRef(null);
   const privacyInsertedRef = useRef({});
+  const blockedAttemptsRef = useRef({});
+  const [blockedToast, setBlockedToast] = useState('');
 
   const isProvider = user?.user_type === 'provider';
 
@@ -320,6 +323,36 @@ export default function ChatPage() {
     e.preventDefault();
     if (!newMessage.trim() || !activeChatId || !user || sending) return;
     const text = newMessage.trim();
+
+    // Detectar intento de compartir contacto
+    const threats = detectContactInfo(text);
+    if (threats.length > 0) {
+      const convId = activeChatId;
+      const attempts = (blockedAttemptsRef.current[convId] || 0) + 1;
+      blockedAttemptsRef.current[convId] = attempts;
+      setNewMessage('');
+      setBlockedToast(`📵 No está permitido compartir ${threats.join(', ')}. Usá el chat de la plataforma.`);
+      setTimeout(() => setBlockedToast(''), 4000);
+
+      // System message after 3 blocked attempts
+      if (attempts === 3) {
+        try {
+          await supabase.from('messages').insert({
+            conversation_id: convId,
+            sender_id: user.id,
+            text: '[SYSTEM] ⚠️ Esta conversación está siendo monitoreada. Compartir datos de contacto viola las normas de OfiConnect.',
+          });
+          await supabase.from('conversations').update({
+            last_message: '⚠️ Se detectaron intentos de compartir contacto',
+            last_message_at: new Date().toISOString(),
+          }).eq('id', convId);
+        } catch (err) {
+          console.error('Error inserting warning:', err);
+        }
+      }
+      return;
+    }
+
     setNewMessage('');
     setSending(true);
     try {
@@ -689,6 +722,19 @@ export default function ChatPage() {
         )}
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Blocked contact toast */}
+      {blockedToast && (
+        <div style={{
+          padding: '10px 16px', margin: '0 16px',
+          background: 'rgba(255,71,87,0.12)', border: '1px solid rgba(255,71,87,0.3)',
+          borderRadius: 'var(--radius-md)', fontSize: '0.82rem',
+          color: 'var(--red)', fontWeight: 500,
+          animation: 'slideUp 0.2s ease',
+        }}>
+          {blockedToast}
+        </div>
+      )}
 
       {/* Input */}
       <form className="chat-input-area" onSubmit={handleSend}>
