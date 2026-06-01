@@ -19,6 +19,8 @@ const PaymentResultPage = lazy(() => import('./pages/PaymentResultPage'));
 const ProviderOnboarding = lazy(() => import('./pages/ProviderOnboarding'));
 const AdminVerificationPage = lazy(() => import('./pages/AdminVerificationPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const TermsPage = lazy(() => import('./pages/TermsPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
 
 function PageLoader() {
   return (
@@ -81,6 +83,8 @@ function AppRoutes() {
       </Route>
 
       {/* 404 — Alias público (no requiere auth) */}
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
