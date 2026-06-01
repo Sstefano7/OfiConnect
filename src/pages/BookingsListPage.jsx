@@ -426,7 +426,7 @@ export default function BookingsListPage() {
             .order('created_at', { ascending: false })
         : supabase
             .from('bookings')
-            .select(`*, providers(phone, is_sharing_location, realtime_lat, realtime_lng, profiles(full_name), categories(name))`)
+            .select(`*, providers(is_sharing_location, realtime_lat, realtime_lng, profiles(full_name), categories(name))`)
             .eq('client_id', user.id)
             .order('created_at', { ascending: false });
 
@@ -659,27 +659,6 @@ export default function BookingsListPage() {
                   {/* Expanded content */}
                   {isExpanded && (
                     <div style={{ marginTop: 'var(--space-lg)', borderTop: '1px solid var(--border-color)', paddingTop: 'var(--space-lg)' }}>
-                      {/* Provider contact (revealed post-payment) */}
-                      {!isProvider && isPaid && booking.providers?.phone && (
-                        <div style={{ marginBottom: 'var(--space-lg)', padding: 'var(--space-md)', background: 'rgba(255,107,53,0.06)', borderRadius: 'var(--radius-md)', border: '1px solid rgba(255,107,53,0.2)' }}>
-                          <p style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)', marginBottom: 'var(--space-sm)' }}>
-                            🔒 Contacto del prestador (disponible tras el pago)
-                          </p>
-                          <div style={{ display: 'flex', gap: 'var(--space-sm)', flexWrap: 'wrap' }}>
-                            <a href={`tel:${booking.providers.phone}`} className="btn btn-primary btn-sm" style={{ textDecoration: 'none' }}>
-                              📞 {booking.providers.phone}
-                            </a>
-                            <a
-                              href={`https://wa.me/${booking.providers.phone?.replace(/\D/g, '')}?text=Hola! Reservé tu servicio en OfiConnect (Reserva ${booking.id.slice(0, 8)}).`}
-                              target="_blank" rel="noopener noreferrer"
-                              className="btn btn-secondary btn-sm" style={{ textDecoration: 'none' }}
-                            >
-                              💬 WhatsApp
-                            </a>
-                          </div>
-                        </div>
-                      )}
-
                       {/* Realtime GPS tracking (cliente) */}
                       {!isProvider && isPaid && (
                         <div style={{ marginBottom: 'var(--space-lg)' }}>
