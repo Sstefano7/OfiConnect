@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS public.bookings (
       'disputed'              -- En disputa
     )
   ),
+  deposit_amount DECIMAL(12,2) DEFAULT 0,  -- Ya no se usa (histórico). Ahora es 100% escrow.
+  commission_amount DECIMAL(12,2) DEFAULT 0, -- 10% comisión de OfiConnect
   mp_preference_id TEXT,      -- ID de la preferencia de MercadoPago
   mp_payment_id TEXT,         -- ID del pago aprobado
   mp_payment_status TEXT,     -- approved / pending / rejected
