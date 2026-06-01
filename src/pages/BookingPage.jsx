@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { createPaymentPreference } from '../services/mercadopago';
+import { createPaymentPreference, calcCommission, calcProviderPayout } from '../services/mercadopago';
 import BrandLoader from '../components/BrandLoader';
 
 export default function BookingPage() {
@@ -23,9 +23,9 @@ export default function BookingPage() {
         const { data, error } = await supabase
           .from('bookings')
           .select(`
-            id, description, agreed_amount, deposit_amount, status,
+            id, description, agreed_amount, status,
             client_id,
-            providers ( id, phone, profiles(full_name), categories(name) )
+            providers ( id, profiles(full_name), categories(name) )
           `)
           .eq('id', bookingId)
           .single();
@@ -33,7 +33,6 @@ export default function BookingPage() {
         if (error || !data) {
           setError('No se pudo encontrar este presupuesto o fue cancelado.');
         } else {
-          // Si no es el cliente que lo pidió
           if (data.client_id !== user.id) {
             setError('No tenés permiso para ver este presupuesto.');
           } else {
@@ -50,17 +49,13 @@ export default function BookingPage() {
     fetchBooking();
   }, [bookingId, user?.id]);
 
-  const handlePayDeposit = async () => {
+  const handlePayFull = async () => {
     if (!booking) return;
     setSubmitting(true);
     setError('');
 
     try {
-      // La Edge Function obtiene los datos del booking desde Supabase.
-      // Solo necesitamos pasar el bookingId — el Access Token nunca toca el cliente.
       const preference = await createPaymentPreference({ bookingId: booking.id });
-
-      // Redirigir a MercadoPago (la preference_id ya se guardó en la Edge Function)
       window.location.href = preference.init_point;
     } catch (err) {
       console.error('Error procesando pago:', err);
@@ -84,19 +79,23 @@ export default function BookingPage() {
     );
   }
 
+  const total = booking.agreed_amount;
+  const commission = calcCommission(total);
+  const payout = calcProviderPayout(total);
+
   return (
     <div style={{ maxWidth: 600, margin: '0 auto', padding: 'var(--space-lg)' }}>
       {/* Header */}
       <div className="page-header" style={{ border: 'none', padding: '0 0 var(--space-md)' }}>
         <button className="back-btn" onClick={() => navigate(-1)}>←</button>
-        <h2>💳 Checkout de Presupuesto</h2>
+        <h2>💳 Checkout</h2>
       </div>
 
       {/* Provider info */}
       <div className="card" style={{ padding: 'var(--space-lg)', marginBottom: 'var(--space-xl)', display: 'flex', alignItems: 'center', gap: 'var(--space-md)' }}>
         <div style={{
           width: 52, height: 52, borderRadius: '50%',
-          background: 'linear-gradient(135deg, var(--orange), var(--orange-dark, #e55a20))',
+          background: 'linear-gradient(135deg, var(--orange), #e55a20)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           color: 'white', fontWeight: 800, fontSize: '1.2rem', flexShrink: 0
         }}>
@@ -110,7 +109,7 @@ export default function BookingPage() {
 
       {/* Checkout Summary */}
       <div className="card" style={{ padding: 'var(--space-xl)', marginBottom: 'var(--space-xl)' }}>
-        <h3 style={{ marginBottom: 'var(--space-lg)', color: 'var(--text-primary)' }}>Detalles del Servicio</h3>
+        <h3 style={{ marginBottom: 'var(--space-lg)', color: 'var(--text-primary)' }}>Resumen del Pago</h3>
 
         <div style={{ padding: '16px', background: 'var(--background)', borderRadius: '12px', marginBottom: '20px' }}>
           <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-secondary)' }}>
@@ -118,16 +117,30 @@ export default function BookingPage() {
           </p>
         </div>
 
-        {/* Breakdown */}
-        <div className="payment-breakdown" style={{ marginTop: 'var(--space-xl)' }}>
+        <div style={{ marginTop: 'var(--space-xl)' }}>
           <div className="breakdown-row">
-            <span>Monto total del trabajo</span>
-            <strong>${booking.agreed_amount.toLocaleString('es-AR')}</strong>
+            <span>Total del servicio</span>
+            <strong>${total.toLocaleString('es-AR')}</strong>
+          </div>
+          <div className="breakdown-row" style={{ color: 'var(--text-tertiary)', fontSize: '0.85rem' }}>
+            <span>Comisión OfiConnect (10%)</span>
+            <span>−$ {commission.toLocaleString('es-AR')}</span>
           </div>
           <div className="breakdown-row total" style={{ borderTop: '2px dashed var(--border-color)', paddingTop: 'var(--space-md)' }}>
-            <span>Seña a pagar ahora (30%)</span>
-            <span style={{ color: 'var(--green)' }}>${booking.deposit_amount.toLocaleString('es-AR')}</span>
+            <span>El prestador recibe</span>
+            <span style={{ color: 'var(--green)' }}>$ {payout.toLocaleString('es-AR')}</span>
           </div>
+        </div>
+
+        <div style={{
+          marginTop: 'var(--space-lg)', padding: '12px 16px',
+          background: 'rgba(255,107,53,0.08)', borderRadius: 'var(--radius-md)',
+          border: '1px solid rgba(255,107,53,0.2)',
+          fontSize: '0.82rem', color: 'var(--text-secondary)',
+        }}>
+          🔒 El <strong>100% del pago</strong> queda retenido de forma segura en Mercado Pago
+          (modalidad escrow). El dinero se libera al prestador cuando vos confirmes
+          que el trabajo está completo, menos la comisión de OfiConnect.
         </div>
       </div>
 
@@ -139,26 +152,22 @@ export default function BookingPage() {
 
       {booking.status === 'pending_payment' ? (
         <button
-          onClick={handlePayDeposit}
+          onClick={handlePayFull}
           disabled={submitting}
           className="btn btn-primary btn-lg btn-block"
-          style={{ background: 'var(--green)', padding: '16px', fontSize: '1.1rem', borderColor: 'var(--green)' }}
+          style={{ background: 'linear-gradient(135deg, var(--orange), #e55a20)', padding: '16px', fontSize: '1.1rem', border: 'none' }}
         >
           {submitting ? (
             <span className="spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
           ) : (
-            '💳 Pagar Seña con Mercado Pago'
+            `💳 Pagar $${total.toLocaleString('es-AR')} con Mercado Pago`
           )}
         </button>
       ) : (
         <button className="btn btn-secondary btn-lg btn-block" disabled>
-          La seña ya fue pagada / gestionada
+          El pago ya fue procesado
         </button>
       )}
-
-      <p style={{ textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.85rem', marginTop: 'var(--space-lg)' }}>
-        El dinero se retiene de forma segura hasta que el trabajo es completado (Modalidad Escrow).
-      </p>
     </div>
   );
 }
