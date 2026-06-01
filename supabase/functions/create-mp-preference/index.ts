@@ -3,54 +3,61 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+const ALLOWED_ORIGINS = [
+  'https://oficonnect.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:4173',
+]
+
+function getOrigin(req: Request): string {
+  const origin = req.headers.get('origin') || ''
+  return ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0]
 }
 
+const corsHeaders = (origin: string) => ({
+  'Access-Control-Allow-Origin': origin,
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+})
+
 serve(async (req) => {
-  // Handle CORS preflight
+  const origin = getOrigin(req)
+  const headers = corsHeaders(origin)
+
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
+    return new Response('ok', { headers })
   }
 
   try {
-    // 1. Verificar autenticación del usuario
     const authHeader = req.headers.get('Authorization')
     if (!authHeader) {
       return new Response(JSON.stringify({ error: 'No autorizado' }), {
         status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
       })
     }
 
-    // Cliente de Supabase con el JWT del usuario (respeta RLS)
     const supabaseClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { global: { headers: { Authorization: authHeader } } }
     )
 
-    // Verificar sesión válida
     const { data: { user }, error: authError } = await supabaseClient.auth.getUser()
     if (authError || !user) {
       return new Response(JSON.stringify({ error: 'Sesión inválida' }), {
         status: 401,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
       })
     }
 
-    // 2. Leer bookingId del body
     const { bookingId } = await req.json()
     if (!bookingId) {
       return new Response(JSON.stringify({ error: 'bookingId requerido' }), {
         status: 400,
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        headers: { ...headers, 'Content-Type': 'application/json' },
       })
     }
 
-    // 3. Obtener datos de la reserva desde la DB
-    //    Solo se puede pagar si: el cliente es el usuario autenticado Y el status es pending_payment
     const { data: booking, error: bookingError } = await supabaseClient
       .from('bookings')
       .select(`
@@ -66,21 +73,18 @@ serve(async (req) => {
       console.error('Booking query error:', bookingError)
       return new Response(
         JSON.stringify({ error: 'Reserva no encontrada, ya pagada, o sin permiso para pagarla.' }),
-        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 404, headers: { ...headers, 'Content-Type': 'application/json' } }
       )
     }
 
-    // 4. Crear preferencia en MercadoPago usando el Access Token secreto del servidor
     const accessToken = Deno.env.get('MP_ACCESS_TOKEN')
     if (!accessToken) {
       return new Response(
         JSON.stringify({ error: 'Configuración de pagos incompleta en el servidor.' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        { status: 500, headers: { ...headers, 'Content-Type': 'application/json' } }
       )
     }
 
-    const origin = req.headers.get('origin') || 'https://oficonnect.vercel.app'
-    // providers puede ser objeto o array según el tipo de relación — manejamos ambos casos
     const providerData = Array.isArray(booking.providers)
       ? booking.providers[0]
       : booking.providers
@@ -122,7 +126,6 @@ serve(async (req) => {
 
     const preference = await mpRes.json()
 
-    // Guardar preference_id en la reserva
     await supabaseClient
       .from('bookings')
       .update({ mp_preference_id: preference.id })
@@ -134,7 +137,7 @@ serve(async (req) => {
         init_point: preference.init_point,
         sandbox_init_point: preference.sandbox_init_point,
       }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { headers: { ...headers, 'Content-Type': 'application/json' } }
     )
 
   } catch (error: unknown) {
@@ -142,7 +145,7 @@ serve(async (req) => {
     console.error('Edge Function error:', errMsg)
     return new Response(
       JSON.stringify({ error: errMsg }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { status: 500, headers: { ...headers, 'Content-Type': 'application/json' } }
     )
   }
 })
