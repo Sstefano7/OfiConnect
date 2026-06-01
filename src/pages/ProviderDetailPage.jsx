@@ -14,7 +14,6 @@ export default function ProviderDetailPage() {
   const [newReview, setNewReview] = useState({ rating: 0, comment: '', images: [] });
   const [lightboxImage, setLightboxImage] = useState(null);
   const [providerReviews, setProviderReviews] = useState([]);
-  const [showPhone, setShowPhone] = useState(false);
   const [showToast, setShowToast] = useState(false);
   const toastTimerRef = useRef(null);
   const [canReview, setCanReview] = useState(false);
@@ -34,7 +33,7 @@ export default function ProviderDetailPage() {
             .select(`
               id, category_id, description, experience_years,
               is_available, rating, review_count, jobs_completed,
-              phone, lat, lng, verification_status, matriculation_status,
+              lat, lng, verification_status, matriculation_status,
               profiles (full_name, avatar_url),
               categories (name, color, icon)
             `)
@@ -66,7 +65,6 @@ export default function ProviderDetailPage() {
             rating: pData.rating,
             review_count: pData.review_count,
             jobs_completed: pData.jobs_completed || 0,
-            phone: pData.phone || 'No especificado',
             lat: pData.lat,
             lng: pData.lng,
             verification_status: pData.verification_status || 'unverified',
@@ -296,8 +294,8 @@ export default function ProviderDetailPage() {
             <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={() => navigate(`/chat/${provider.id}`)}>
               💬 Escribir y Pedir Presupuesto
             </button>
-            <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={() => setShowPhone(!showPhone)}>
-              📞 {showPhone ? provider.phone : 'Ver teléfono'}
+            <button className="btn btn-secondary btn-lg" style={{ flex: 1 }} onClick={() => navigate(`/chat/${provider.id}`)}>
+              💬 Consultar disponibilidad
             </button>
           </div>
         </div>
