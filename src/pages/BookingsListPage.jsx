@@ -6,6 +6,7 @@ import MapView from '../components/MapView';
 import ReviewModal from '../components/ReviewModal';
 import DisputeModal from '../components/DisputeModal';
 import ClientRiskBadge from '../components/ClientRiskBadge';
+import BrandLoader from '../components/BrandLoader';
 
 const STATUS_LABELS = {
   pending_payment:         { label: 'Esperando pago',           color: '#FFD700', icon: '⏳' },
@@ -500,11 +501,7 @@ export default function BookingsListPage() {
   };
 
   if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
-        <span className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }} />
-      </div>
-    );
+    return <BrandLoader />;
   }
 
   return (

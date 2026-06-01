@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { calcDeposit } from '../services/mercadopago';
 import { detectContactInfo } from '../lib/contactFilter';
+import BrandLoader from '../components/BrandLoader';
 
 export default function ChatPage() {
   const { providerId } = useParams();
@@ -511,11 +512,7 @@ export default function ChatPage() {
           )}
         </div>
 
-        {loadingChats ? (
-          <div style={{ textAlign: 'center', padding: '60px 0' }}>
-            <span className="spinner" style={{ width: 36, height: 36, borderWidth: 3, display: 'inline-block' }} />
-          </div>
-        ) : chats.length === 0 ? (
+        {loadingChats ? <BrandLoader /> : chats.length === 0 ? (
           <div className="empty-state">
             <span className="empty-icon">💬</span>
             <h3>Sin conversaciones</h3>

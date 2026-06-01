@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import { createPaymentPreference } from '../services/mercadopago';
+import BrandLoader from '../components/BrandLoader';
 
 export default function BookingPage() {
   const { bookingId } = useParams();
@@ -69,11 +70,7 @@ export default function BookingPage() {
   };
 
   if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
-        <span className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }} />
-      </div>
-    );
+    return <BrandLoader />;
   }
 
   if (error || !booking) {

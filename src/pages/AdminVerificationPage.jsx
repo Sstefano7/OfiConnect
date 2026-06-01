@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
+import BrandLoader from '../components/BrandLoader';
 
 export default function AdminVerificationPage() {
   const { user } = useAuth();
@@ -127,11 +128,7 @@ export default function AdminVerificationPage() {
         </button>
       </div>
 
-      {loading ? (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}>
-          <span className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }} />
-        </div>
-      ) : (
+      {loading ? <BrandLoader /> : (
         <>
           {/* ── Verificación de identidad ── */}
           <section style={{ marginBottom: 'var(--space-2xl)' }}>

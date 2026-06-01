@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import MapView from '../components/MapView';
+import BrandLoader from '../components/BrandLoader';
 
 const STATUS_LABELS = {
   pending_payment:         { label: 'Esperando pago',        color: '#FFD700', icon: '⏳' },
@@ -123,11 +124,7 @@ export default function PaymentResultPage() {
   };
 
   if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '80px 0' }}>
-        <span className="spinner" style={{ width: 44, height: 44, borderWidth: 3 }} />
-      </div>
-    );
+    return <BrandLoader />;
   }
 
   // ── Result banner ──────────────────────────────────────────────────────────
