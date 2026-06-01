@@ -249,27 +249,9 @@ export default function PaymentResultPage() {
             </div>
           </div>
 
-          {provider.phone && (
-            <a
-              href={`tel:${provider.phone}`}
-              className="btn btn-primary btn-block"
-              style={{ textDecoration: 'none', textAlign: 'center', display: 'block' }}
-            >
-              📞 Llamar: {provider.phone}
-            </a>
-          )}
-
-          {provider.phone && (
-            <a
-              href={`https://wa.me/${provider.phone?.replace(/\D/g, '')}?text=Hola! Reservé tu servicio en OfiConnect.`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn btn-secondary btn-block"
-              style={{ textDecoration: 'none', textAlign: 'center', display: 'block', marginTop: 'var(--space-sm)' }}
-            >
-              💬 WhatsApp
-            </a>
-          )}
+          <p style={{ color: 'var(--text-tertiary)', fontSize: '0.85rem', textAlign: 'center' }}>
+            💬 Toda la comunicación con el prestador se realiza a través del chat de la aplicación.
+          </p>
         </div>
       )}
 
