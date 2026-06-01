@@ -1,7 +1,18 @@
+import { memo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import VerificationBadge from './VerificationBadge';
 
-export default function ProviderCard({ provider }) {
+function renderStars(rating) {
+  const full = Math.floor(rating);
+  const half = rating % 1 >= 0.5;
+  let stars = '';
+  for (let i = 0; i < full; i++) stars += '★';
+  if (half) stars += '★';
+  for (let i = stars.length; i < 5; i++) stars += '☆';
+  return stars;
+}
+
+function ProviderCard({ provider }) {
   const navigate = useNavigate();
 
   const initials = provider.full_name
@@ -10,20 +21,14 @@ export default function ProviderCard({ provider }) {
     .join('')
     .toUpperCase();
 
-  const renderStars = (rating) => {
-    const full = Math.floor(rating);
-    const half = rating % 1 >= 0.5;
-    let stars = '';
-    for (let i = 0; i < full; i++) stars += '★';
-    if (half) stars += '★';
-    for (let i = stars.length; i < 5; i++) stars += '☆';
-    return stars;
-  };
+  const handleCardClick = useCallback(() => navigate(`/provider/${provider.id}`), [provider.id, navigate]);
+  const handleChatClick = useCallback((e) => { e.stopPropagation(); navigate(`/chat/${provider.id}`); }, [provider.id, navigate]);
+  const handleProfileClick = useCallback((e) => { e.stopPropagation(); navigate(`/provider/${provider.id}`); }, [provider.id, navigate]);
 
   return (
     <div
       className="provider-card"
-      onClick={() => navigate(`/provider/${provider.id}`)}
+      onClick={handleCardClick}
       style={{ borderColor: `${provider.color}30` }}
     >
       <div className="provider-card-header" style={{ background: `linear-gradient(135deg, ${provider.color}40, ${provider.color}15)` }}>
@@ -92,14 +97,14 @@ export default function ProviderCard({ provider }) {
         <button
           className="btn btn-primary btn-sm"
           style={{ flex: 1 }}
-          onClick={(e) => { e.stopPropagation(); navigate(`/chat/${provider.id}`); }}
+          onClick={handleChatClick}
         >
           💬 Contactar
         </button>
         <button
           className="btn btn-secondary btn-sm"
           style={{ flex: 1 }}
-          onClick={(e) => { e.stopPropagation(); navigate(`/provider/${provider.id}`); }}
+          onClick={handleProfileClick}
         >
           Ver perfil
         </button>
@@ -107,3 +112,5 @@ export default function ProviderCard({ provider }) {
     </div>
   );
 }
+
+export default memo(ProviderCard);

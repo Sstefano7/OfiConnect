@@ -1,12 +1,14 @@
+import { memo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-export default function CategoryCard({ category }) {
+function CategoryCard({ category }) {
   const navigate = useNavigate();
+  const handleClick = useCallback(() => navigate(`/search?category=${category.id}`), [category.id, navigate]);
 
   return (
     <div
       className="category-card"
-      onClick={() => navigate(`/search?category=${category.id}`)}
+      onClick={handleClick}
       style={{ '--card-color': category.color }}
     >
       <style>{`
@@ -23,3 +25,5 @@ export default function CategoryCard({ category }) {
     </div>
   );
 }
+
+export default memo(CategoryCard);

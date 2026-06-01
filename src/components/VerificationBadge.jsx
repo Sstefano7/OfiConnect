@@ -6,7 +6,9 @@
  *   size: 'sm' | 'md' (default: 'sm')
  *   showLabel: boolean (default: true)
  */
-export default function VerificationBadge({
+import { memo } from 'react';
+
+function VerificationBadge({
   verificationStatus = 'unverified',
   matriculationStatus = 'none',
   size = 'sm',
@@ -125,3 +127,5 @@ export default function VerificationBadge({
     </span>
   );
 }
+
+export default memo(VerificationBadge);
