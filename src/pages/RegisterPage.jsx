@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import TurnstileWidget from '../components/TurnstileWidget';
+import Seo from '../components/Seo';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -117,7 +118,9 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="auth-page">
+    <>
+      <Seo title="Crear Cuenta" path="/register" />
+      <div className="auth-page">
       <div className="auth-card">
         <div className="auth-logo">
           <div className="logo-icon">🔧</div>
@@ -267,5 +270,6 @@ export default function RegisterPage() {
         </div>
       )}
     </div>
+    </>
   );
 }

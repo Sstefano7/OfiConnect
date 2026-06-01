@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { calculateDistance } from '../lib/geo';
+import Seo from '../components/Seo';
 import CategoryCard from '../components/CategoryCard';
 import ProviderCard from '../components/ProviderCard';
 import EmergencyButton from '../components/EmergencyButton';
@@ -85,7 +86,9 @@ export default function HomePage() {
   };
 
   return (
-    <div>
+    <>
+      <Seo title="Inicio" path="/" />
+      <div>
       {/* Hero */}
       <section className="hero-section">
         <div className="hero-content">
@@ -180,5 +183,6 @@ export default function HomePage() {
         </div>
       </section>
     </div>
+    </>
   );
 }

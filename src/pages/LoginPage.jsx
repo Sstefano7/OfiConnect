@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import TurnstileWidget from '../components/TurnstileWidget';
+import Seo from '../components/Seo';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -60,8 +61,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="auth-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-lg)', background: 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0a0a0a 100%)' }}>
-      <div style={{
+    <>
+      <Seo title="Iniciar Sesión" path="/login" />
+      <div className="auth-page" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'var(--space-lg)', background: 'linear-gradient(135deg, #0a0a0a 0%, #1a1a2e 50%, #0a0a0a 100%)' }}>
+        <div style={{
         width: '100%', maxWidth: 420,
         animation: 'slideUp 0.4s ease',
       }}>
@@ -237,5 +240,6 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+    </>
   );
 }
