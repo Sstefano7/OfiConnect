@@ -10,7 +10,7 @@ import BrandLoader from '../components/BrandLoader';
 
 const STATUS_LABELS = {
   pending_payment:         { label: 'Esperando pago',           color: '#FFD700', icon: '⏳' },
-  paid_escrow:             { label: 'Señal pagada',              color: '#2ECC71', icon: '✅' },
+  paid_escrow:             { label: 'Pago retenido (escrow)',   color: '#2ECC71', icon: '🔒' },
   in_progress:             { label: 'En progreso',               color: '#3498DB', icon: '🔧' },
   completed_by_provider:   { label: 'Esperando confirmación',   color: '#9B59B6', icon: '🏁' },
   completed_by_client:     { label: 'Confirmado',                color: '#2ECC71', icon: '🎉' },
@@ -648,7 +648,7 @@ export default function BookingsListPage() {
                         ${booking.agreed_amount?.toLocaleString('es-AR')}
                       </span>
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
-                        Señal: ${booking.deposit_amount?.toLocaleString('es-AR')}
+                        🔒 Escrow 100%
                       </span>
                     </div>
                   </div>
