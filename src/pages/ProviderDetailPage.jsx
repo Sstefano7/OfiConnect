@@ -29,7 +29,9 @@ export default function ProviderDetailPage() {
         const { data: pData, error: pError } = await supabase
           .from('providers')
           .select(`
-            *,
+            id, category_id, description, experience_years,
+            is_available, rating, review_count, jobs_completed,
+            phone, lat, lng, verification_status, matriculation_status,
             profiles (full_name, avatar_url),
             categories (name, color, icon)
           `)

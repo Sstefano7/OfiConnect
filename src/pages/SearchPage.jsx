@@ -28,7 +28,9 @@ export default function SearchPage() {
         const [catRes, provRes] = await Promise.all([
           supabase.from('categories').select('*'),
           supabase.from('providers').select(`
-            *,
+            id, category_id, description, experience_years,
+            is_available, rating, review_count, lat, lng,
+            coverage_radius, verification_status, matriculation_status,
             profiles (full_name, avatar_url),
             categories (name, color, icon)
           `)

@@ -32,7 +32,8 @@ export default function HomePage() {
           supabase
             .from('providers')
             .select(`
-              *,
+              id, category_id, description, experience_years,
+              is_available, rating, review_count, lat, lng,
               profiles (full_name, avatar_url),
               categories (name, color, icon)
             `)
