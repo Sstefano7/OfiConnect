@@ -1,60 +1,56 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import HomePage from './pages/HomePage';
-import SearchPage from './pages/SearchPage';
-import ProviderDetailPage from './pages/ProviderDetailPage';
-import ChatPage from './pages/ChatPage';
-import ProviderDashboard from './pages/ProviderDashboard';
-import BookingPage from './pages/BookingPage';
-import BookingsListPage from './pages/BookingsListPage';
-import PaymentResultPage from './pages/PaymentResultPage';
-import ProviderOnboarding from './pages/ProviderOnboarding';
-import AdminVerificationPage from './pages/AdminVerificationPage';
+import ErrorBoundary from './components/ErrorBoundary';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const SearchPage = lazy(() => import('./pages/SearchPage'));
+const ProviderDetailPage = lazy(() => import('./pages/ProviderDetailPage'));
+const ChatPage = lazy(() => import('./pages/ChatPage'));
+const ProviderDashboard = lazy(() => import('./pages/ProviderDashboard'));
+const BookingPage = lazy(() => import('./pages/BookingPage'));
+const BookingsListPage = lazy(() => import('./pages/BookingsListPage'));
+const PaymentResultPage = lazy(() => import('./pages/PaymentResultPage'));
+const ProviderOnboarding = lazy(() => import('./pages/ProviderOnboarding'));
+const AdminVerificationPage = lazy(() => import('./pages/AdminVerificationPage'));
+
+function PageLoader() {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
+      <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
+    </div>
+  );
+}
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   const [graceExpired, setGraceExpired] = useState(false);
 
-  // Grace period: esperamos 800ms antes de redirigir cuando user=null y loading=false.
-  // Esto evita redirigir prematuramente mientras el listener PKCE procesa la sesión.
   useEffect(() => {
     if (!loading && !user) {
       const t = setTimeout(() => setGraceExpired(true), 800);
       return () => clearTimeout(t);
     }
-    // Resetear si user o loading cambian
     setGraceExpired(false);
   }, [loading, user]);
 
   if (loading || (!user && !graceExpired)) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
-      </div>
-    );
+    return <PageLoader />;
   }
   
   if (!user) return <Navigate to="/login" replace />;
-  return children;
+  return <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 }
 
 function PublicRoute({ children }) {
   const { user, loading } = useAuth();
 
-  if (loading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
-      </div>
-    );
-  }
-
+  if (loading) return <PageLoader />;
   if (user) return <Navigate to="/" replace />;
-  return children;
+  return <Suspense fallback={<PageLoader />}>{children}</Suspense>;
 }
 
 
@@ -91,7 +87,9 @@ export default function App() {
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
-        <AppRoutes />
+        <ErrorBoundary>
+          <AppRoutes />
+        </ErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   );

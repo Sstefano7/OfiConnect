@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { useState, useRef, useEffect } from 'react';
+import { Suspense, useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 
@@ -129,7 +129,13 @@ export default function Layout() {
 
       {/* Main Content */}
       <main className="main-content">
-        <Outlet />
+        <Suspense fallback={
+          <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
+            <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
+          </div>
+        }>
+          <Outlet />
+        </Suspense>
       </main>
 
       {/* Mobile Bottom Nav */}
