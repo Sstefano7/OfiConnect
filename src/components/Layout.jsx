@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Suspense, useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import { getInstallPrompt, clearInstallPrompt } from '../main';
 
 export default function Layout() {
   const { user, logout, totalUnread } = useAuth();
@@ -10,7 +11,39 @@ export default function Layout() {
   const [isAdmin, setIsAdmin] = useState(false);
   
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showInstall, setShowInstall] = useState(false);
   const dropdownRef = useRef(null);
+  const [installDismissed, setInstallDismissed] = useState(
+    localStorage.getItem('install_dismissed') === 'true'
+  );
+
+  useEffect(() => {
+    const checkPrompt = () => {
+      if (getInstallPrompt() && !installDismissed) {
+        setShowInstall(true);
+      }
+    };
+    checkPrompt();
+    const interval = setInterval(checkPrompt, 3000);
+    return () => clearInterval(interval);
+  }, [installDismissed]);
+
+  const handleInstall = async () => {
+    const prompt = getInstallPrompt();
+    if (!prompt) return;
+    prompt.prompt();
+    const result = await prompt.userChoice;
+    if (result.outcome === 'accepted') {
+      clearInstallPrompt();
+      setShowInstall(false);
+    }
+  };
+
+  const dismissInstall = () => {
+    setShowInstall(false);
+    setInstallDismissed(true);
+    localStorage.setItem('install_dismissed', 'true');
+  };
 
   const handleLogout = async () => {
     setIsMenuOpen(false);
@@ -127,11 +160,45 @@ export default function Layout() {
         </div>
       </nav>
 
+      {/* Install PWA Banner */}
+      {showInstall && (
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '10px 16px', gap: 12,
+          background: 'linear-gradient(135deg, rgba(255,107,53,0.12), rgba(255,107,53,0.06))',
+          borderBottom: '1px solid rgba(255,107,53,0.2)',
+          fontSize: '0.85rem',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: '1.4rem' }}>🔧</span>
+            <span>Instalá <strong>OfiConnect</strong> en tu celular para acceder más rápido</span>
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+            <button onClick={handleInstall} className="btn btn-primary btn-sm">Instalar</button>
+            <button onClick={dismissInstall} className="btn btn-secondary btn-sm" style={{ padding: '4px 10px' }}>Ahora no</button>
+          </div>
+        </div>
+      )}
+
       {/* Main Content */}
       <main className="main-content">
         <Suspense fallback={
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
-            <div className="spinner" style={{ width: 40, height: 40, borderWidth: 3 }}></div>
+          <div style={{
+            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+            padding: '80px 20px', gap: 16,
+          }}>
+            <div style={{
+              width: 56, height: 56, borderRadius: 16,
+              background: 'linear-gradient(135deg, var(--orange), #e55a20)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '1.8rem',
+              boxShadow: '0 8px 32px rgba(255,107,53,0.3)',
+              animation: 'pulse 1.5s ease-in-out infinite',
+            }}>
+              🔧
+            </div>
+            <div className="spinner" style={{ width: 32, height: 32, borderWidth: 3 }} />
+            <p style={{ color: 'var(--text-tertiary)', fontSize: '0.88rem' }}>OfiConnect</p>
           </div>
         }>
           <Outlet />
@@ -168,6 +235,25 @@ export default function Layout() {
           )}
         </div>
       </nav>
+
+      {/* Footer */}
+      <footer style={{
+        textAlign: 'center', padding: 'var(--space-lg) var(--space-md)',
+        borderTop: '1px solid var(--border-color)',
+        fontSize: '0.78rem', color: 'var(--text-tertiary)',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 4 }}>
+          <span style={{
+            width: 24, height: 24, borderRadius: 6,
+            background: 'linear-gradient(135deg, var(--orange), #e55a20)',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: '0.75rem',
+          }}>🔧</span>
+          <strong>OfiConnect</strong>
+        </div>
+        <p>Conectá con el profesional ideal cerca tuyo</p>
+        <p style={{ marginTop: 4, opacity: 0.6 }}>© {new Date().getFullYear()} OfiConnect. Todos los derechos reservados.</p>
+      </footer>
     </div>
   );
 }
