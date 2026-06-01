@@ -3,28 +3,44 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
-const ADMIN_UID = import.meta.env.VITE_ADMIN_UID;
-
 export default function AdminVerificationPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [checkingAdmin, setCheckingAdmin] = useState(true);
   const [pendingIdentity, setPendingIdentity] = useState([]);
   const [pendingCerts, setPendingCerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(null);
   const [toast, setToast] = useState('');
 
-  // Guard: solo accesible para el admin
+  // Verificar si es admin via Edge Function
   useEffect(() => {
-    if (user && user.id !== ADMIN_UID) {
-      navigate('/');
-    }
+    if (!user) { setCheckingAdmin(false); return; }
+    const checkAdmin = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) { setCheckingAdmin(false); return; }
+        const res = await fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/is-admin`,
+          { headers: { Authorization: `Bearer ${session.access_token}` } }
+        );
+        const data = await res.json();
+        if (!data.isAdmin) { navigate('/'); return; }
+        setIsAdmin(true);
+      } catch {
+        navigate('/');
+      } finally {
+        setCheckingAdmin(false);
+      }
+    };
+    checkAdmin();
   }, [user, navigate]);
 
   useEffect(() => {
-    if (!user || user.id !== ADMIN_UID) return;
+    if (!isAdmin) return;
     fetchPending();
-  }, [user]);
+  }, [isAdmin]);
 
   const fetchPending = async () => {
     setLoading(true);
@@ -48,31 +64,51 @@ export default function AdminVerificationPage() {
     setTimeout(() => setToast(''), 3000);
   };
 
+  const callAdminAction = async (providerId, action) => {
+    setProcessing(providerId + '_' + action);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('No hay sesión');
+      const res = await fetch(
+        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/admin-verify`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ providerId, action }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error en la operación');
+      return true;
+    } catch (err) {
+      console.error('Error admin action:', err);
+      showToast('❌ Error: ' + err.message);
+      return false;
+    } finally {
+      setProcessing(null);
+    }
+  };
+
   const handleVerify = async (providerId, approve) => {
-    setProcessing(providerId + '_id');
-    const { error } = await supabase.from('providers').update({
-      verification_status: approve ? 'verified' : 'rejected',
-    }).eq('id', providerId);
-    if (!error) {
+    const ok = await callAdminAction(providerId, approve ? 'verify_approve' : 'verify_reject');
+    if (ok) {
       setPendingIdentity(prev => prev.filter(p => p.id !== providerId));
       showToast(approve ? '✅ Identidad aprobada' : '❌ Identidad rechazada');
     }
-    setProcessing(null);
   };
 
   const handleCertify = async (providerId, approve) => {
-    setProcessing(providerId + '_cert');
-    const { error } = await supabase.from('providers').update({
-      matriculation_status: approve ? 'matriculated' : 'rejected_cert',
-    }).eq('id', providerId);
-    if (!error) {
+    const ok = await callAdminAction(providerId, approve ? 'certify_approve' : 'certify_reject');
+    if (ok) {
       setPendingCerts(prev => prev.filter(p => p.id !== providerId));
       showToast(approve ? '🎓 Certificación aprobada' : '❌ Certificado rechazado');
     }
-    setProcessing(null);
   };
 
-  if (!user || user.id !== ADMIN_UID) return null;
+  if (checkingAdmin) return null;
 
   return (
     <div style={{ maxWidth: 900, margin: '0 auto', padding: 'var(--space-lg)' }}>

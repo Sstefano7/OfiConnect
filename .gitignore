@@ -27,6 +27,7 @@ dist-ssr
 .env
 .env.*
 !.env.example
+.env.local
 
 # Custom scripts
 storage_schema.sql

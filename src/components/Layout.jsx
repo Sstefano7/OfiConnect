@@ -1,12 +1,13 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { supabase } from '../lib/supabase';
 
 export default function Layout() {
   const { user, logout, totalUnread } = useAuth();
   const navigate = useNavigate();
   const isProvider = user?.user_type === 'provider';
-  const isAdmin = user?.id === import.meta.env.VITE_ADMIN_UID;
+  const [isAdmin, setIsAdmin] = useState(false);
   
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -26,6 +27,24 @@ export default function Layout() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!user) { setIsAdmin(false); return; }
+    const checkAdmin = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const res = await fetch(
+          `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/is-admin`,
+          { headers: { Authorization: `Bearer ${session?.access_token}` } }
+        );
+        const data = await res.json();
+        setIsAdmin(data.isAdmin);
+      } catch {
+        setIsAdmin(false);
+      }
+    };
+    checkAdmin();
+  }, [user]);
 
   const initials = user?.full_name
     ?.split(' ')
