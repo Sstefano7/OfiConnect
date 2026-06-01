@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { calcDeposit } from '../services/mercadopago';
+
 import { detectContactInfo } from '../lib/contactFilter';
 import BrandLoader from '../components/BrandLoader';
 
@@ -390,7 +390,6 @@ export default function ChatPage() {
     setSendingQuote(true);
     try {
       const amount = parseFloat(quoteForm.amount);
-      const deposit = calcDeposit(amount);
 
       // Obtener client_id: primero desde el estado local, sino hacer query de respaldo
       let clientId = activeChat.other_id;
@@ -409,7 +408,6 @@ export default function ChatPage() {
         provider_id: user.id,
         description: quoteForm.description,
         agreed_amount: amount,
-        deposit_amount: deposit,
         status: 'pending_payment',
         scheduled_date: quoteForm.date || null,
         scheduled_time: quoteForm.time || null,
@@ -760,7 +758,7 @@ export default function ChatPage() {
           <div className="modal-content" style={{ maxWidth: 450, maxHeight: '90vh', overflowY: 'auto' }}>
             <h3 style={{ marginBottom: '8px' }}>Agendar y Presupuestar</h3>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-tertiary)', marginBottom: '16px' }}>
-              Definí fecha y lugar acordados. El cliente abonará una seña del 30% para confirmar el turno.
+              Definí fecha y lugar acordados. El cliente abonará el 100% vía Mercado Pago (escrow).
             </p>
             <form onSubmit={handleSendQuote}>
               <div className="form-group">
