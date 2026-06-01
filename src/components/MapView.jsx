@@ -6,58 +6,60 @@ export default function MapView({
   providers = [],
   height = '400px',
   center = [-34.6037, -58.3816],
-  showUserMarker = true,   // false en perfil de proveedor
-  liveMarker = null,       // { lat, lng, label } para tracking en tiempo real
+  showUserMarker = true,
+  liveMarker = null,
 }) {
   const mapRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const liveMarkerRef = useRef(null);
+  const markersRef = useRef({});
+  const userMarkerRef = useRef(null);
+  const circlesRef = useRef({});
 
   useEffect(() => {
     if (!mapRef.current) return;
 
-    // Create map once
     if (!mapInstanceRef.current) {
       const map = L.map(mapRef.current).setView(center, 13);
-
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
         maxZoom: 19,
       }).addTo(map);
-
       mapInstanceRef.current = map;
     }
 
     const map = mapInstanceRef.current;
-
-    // Update center when GPS resolves
     map.setView(center, map.getZoom());
 
-    // Clear existing markers/circles
-    map.eachLayer(layer => {
-      if (layer instanceof L.Marker || layer instanceof L.Circle) {
-        map.removeLayer(layer);
-      }
-    });
-
-    // User location marker (blue dot) — solo si showUserMarker=true
-    if (showUserMarker) {
-      const userIcon = L.divIcon({
-        html: '<div style="width:16px;height:16px;background:#3498DB;border-radius:50%;border:3px solid white;box-shadow:0 0 10px rgba(52,152,219,0.5);"></div>',
-        iconSize: [16, 16],
-        className: ''
-      });
-      L.marker(center, { icon: userIcon })
-        .addTo(map)
-        .bindPopup('<strong>Tu ubicación</strong>');
-    }
-
-    // Provider markers — only those with valid coordinates
     const validProviders = providers.filter(
       p => p.lat != null && p.lng != null && !isNaN(Number(p.lat)) && !isNaN(Number(p.lng))
     );
 
+    const currentIds = new Set(validProviders.map(p => p.id));
+
+    Object.keys(markersRef.current).forEach(id => {
+      if (!currentIds.has(id)) {
+        map.removeLayer(markersRef.current[id]);
+        delete markersRef.current[id];
+        if (circlesRef.current[id]) {
+          map.removeLayer(circlesRef.current[id]);
+          delete circlesRef.current[id];
+        }
+      }
+    });
+
     validProviders.forEach(provider => {
+      if (markersRef.current[provider.id]) {
+        const existingMarker = markersRef.current[provider.id];
+        const newLat = Number(provider.lat);
+        const newLng = Number(provider.lng);
+        const oldLatLng = existingMarker.getLatLng();
+        if (oldLatLng.lat !== newLat || oldLatLng.lng !== newLng) {
+          existingMarker.setLatLng([newLat, newLng]);
+        }
+        return;
+      }
+
       const markerColor = provider.is_available ? '#2ECC71' : '#FF4757';
       const providerIcon = L.divIcon({
         html: `<div style="
@@ -71,10 +73,10 @@ export default function MapView({
           font-family:'Outfit',sans-serif;
         ">${(provider.full_name || '?').split(' ').map(n => n[0]).join('')}</div>`,
         iconSize: [32, 32],
-        className: ''
+        className: '',
       });
 
-      L.marker([Number(provider.lat), Number(provider.lng)], { icon: providerIcon })
+      const marker = L.marker([Number(provider.lat), Number(provider.lng)], { icon: providerIcon })
         .addTo(map)
         .bindPopup(`
           <div style="font-family:'Outfit',sans-serif;min-width:180px;">
@@ -90,20 +92,43 @@ export default function MapView({
           </div>
         `);
 
-      // Coverage radius circle
+      markersRef.current[provider.id] = marker;
+
       if (provider.coverage_radius) {
-        L.circle([Number(provider.lat), Number(provider.lng)], {
+        const circle = L.circle([Number(provider.lat), Number(provider.lng)], {
           color: provider.color || '#FF6B35',
           fillColor: provider.color || '#FF6B35',
           fillOpacity: 0.1,
           weight: 1,
-          radius: provider.coverage_radius * 1000
+          radius: provider.coverage_radius * 1000,
         }).addTo(map);
+        circlesRef.current[provider.id] = circle;
       }
     });
 
-    // Fit bounds to all markers
-    if (validProviders.length > 0) {
+    // User marker
+    if (showUserMarker) {
+      if (!userMarkerRef.current) {
+        const userIcon = L.divIcon({
+          html: '<div style="width:16px;height:16px;background:#3498DB;border-radius:50%;border:3px solid white;box-shadow:0 0 10px rgba(52,152,219,0.5);"></div>',
+          iconSize: [16, 16],
+          className: '',
+        });
+        userMarkerRef.current = L.marker(center, { icon: userIcon })
+          .addTo(map)
+          .bindPopup('<strong>Tu ubicación</strong>');
+      } else {
+        userMarkerRef.current.setLatLng(center);
+      }
+    } else if (userMarkerRef.current) {
+      map.removeLayer(userMarkerRef.current);
+      userMarkerRef.current = null;
+    }
+
+    // Fit bounds only when the set of providers changes (not on every re-render)
+    const markerCount = validProviders.length;
+    const hasBoundsChanged = markerCount !== (map._lastBoundsCount);
+    if (hasBoundsChanged && markerCount > 0) {
       const bounds = L.latLngBounds(validProviders.map(p => [Number(p.lat), Number(p.lng)]));
 
       validProviders.forEach(p => {
@@ -117,14 +142,10 @@ export default function MapView({
 
       bounds.extend(center);
       map.fitBounds(bounds, { padding: [50, 50] });
+      map._lastBoundsCount = markerCount;
     }
-
-    return () => {
-      // Don't destroy map on cleanup, just clear markers
-    };
   }, [providers, center, showUserMarker]);
 
-  // Live marker effect (tracking GPS en tiempo real)
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map) return;
@@ -148,18 +169,20 @@ export default function MapView({
       liveMarkerRef.current = L.marker([liveMarker.lat, liveMarker.lng], { icon: pulseIcon })
         .addTo(map)
         .bindPopup(`<strong>${liveMarker.label || 'Prestador en camino'} 🚶</strong>`);
-
       map.setView([liveMarker.lat, liveMarker.lng], 15);
     }
   }, [liveMarker]);
 
-  // Cleanup on unmount
   useEffect(() => {
     return () => {
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
         mapInstanceRef.current = null;
       }
+      markersRef.current = {};
+      circlesRef.current = {};
+      userMarkerRef.current = null;
+      liveMarkerRef.current = null;
     };
   }, []);
 
