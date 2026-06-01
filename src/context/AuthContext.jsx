@@ -194,11 +194,14 @@ export function AuthProvider({ children }) {
       if (error) throw error;
       return true;
     } catch (err) {
-      setError(
-        err.message === 'Invalid login credentials'
-          ? 'Credenciales incorrectas. Verificá tu email y contraseña.'
-          : err.message
-      );
+      const msg = err.message || '';
+      if (msg === 'Invalid login credentials') {
+        setError('Credenciales incorrectas. Verificá tu email y contraseña.');
+      } else if (msg.includes('Email not confirmed')) {
+        setError('Tu cuenta aún no está verificada. Revisá tu correo y hacé clic en el enlace de confirmación.');
+      } else {
+        setError(msg);
+      }
       return false;
     }
   }, []);
