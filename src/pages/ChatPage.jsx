@@ -22,6 +22,7 @@ export default function ChatPage() {
   const [bookingStatuses, setBookingStatuses] = useState({}); // { [bookingId]: status }
   const messagesEndRef = useRef(null);
   const realtimeRef = useRef(null);
+  const privacyInsertedRef = useRef({});
 
   const isProvider = user?.user_type === 'provider';
 
@@ -159,6 +160,18 @@ export default function ChatPage() {
 
         if (convErr) throw convErr;
 
+        // Send privacy auto-message when conversation is first created
+        const privacyMessage = '🔒 Este chat es privado y seguro. OfiConnect protege tus datos de contacto. Toda comunicación sobre el servicio debe hacerse aquí.';
+        await supabase.from('messages').insert({
+          conversation_id: newConv.id,
+          sender_id: user.id,
+          text: `[SYSTEM] ${privacyMessage}`,
+        });
+        await supabase.from('conversations').update({
+          last_message: '🔒 Chat protegido',
+          last_message_at: new Date().toISOString(),
+        }).eq('id', newConv.id);
+
         const newChat = {
           id: newConv.id,
           provider_id: providerId,
@@ -234,7 +247,32 @@ export default function ChatPage() {
       }
     };
 
+    const insertPrivacyMessageIfNeeded = async () => {
+      const { data: msgCheck, error: msgErr } = await supabase
+        .from('messages')
+        .select('id')
+        .eq('conversation_id', activeChatId)
+        .limit(1);
+
+      if (!msgErr && (!msgCheck || msgCheck.length === 0) && !privacyInsertedRef.current[activeChatId]) {
+        privacyInsertedRef.current[activeChatId] = true;
+        const privacyMessage = '🔒 Este chat es privado y seguro. OfiConnect protege tus datos de contacto. Toda comunicación sobre el servicio debe hacerse aquí.';
+        await supabase.from('messages').insert({
+          conversation_id: activeChatId,
+          sender_id: user.id,
+          text: `[SYSTEM] ${privacyMessage}`,
+        });
+        await supabase.from('conversations').update({
+          last_message: '🔒 Chat protegido',
+          last_message_at: new Date().toISOString(),
+        }).eq('id', activeChatId);
+        // Reload messages after insert
+        loadMessages();
+      }
+    };
+
     loadMessages();
+    insertPrivacyMessageIfNeeded();
 
     // Realtime: mensajes nuevos en este chat
     if (realtimeRef.current) supabase.removeChannel(realtimeRef.current);
@@ -255,6 +293,15 @@ export default function ChatPage() {
             time: new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
           }];
         });
+        // Push notification when tab is hidden
+        if (document.hidden && m.sender_id !== user.id && 'Notification' in window && Notification.permission === 'granted') {
+          const body = m.text.startsWith('[QUOTE]')
+            ? '📋 Recibiste un presupuesto nuevo'
+            : m.text.startsWith('[SYSTEM]')
+              ? m.text.replace('[SYSTEM]', '').trim()
+              : m.text;
+          new Notification('OfiConnect - Nuevo mensaje', { body, icon: '/favicon.ico' });
+        }
       })
       .subscribe();
 
