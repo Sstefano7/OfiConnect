@@ -27,17 +27,30 @@ export default function ProviderDetailPage() {
     const fetchProvider = async () => {
       setLoading(true);
       try {
-        const { data: pData, error: pError } = await supabase
-          .from('providers')
-          .select(`
-            id, category_id, description, experience_years,
-            is_available, rating, review_count, jobs_completed,
-            phone, lat, lng, verification_status, matriculation_status,
-            profiles (full_name, avatar_url),
-            categories (name, color, icon)
-          `)
-          .eq('id', id)
-          .single();
+        const [pResult, rResult] = await Promise.all([
+          supabase
+            .from('providers')
+            .select(`
+              id, category_id, description, experience_years,
+              is_available, rating, review_count, jobs_completed,
+              phone, lat, lng, verification_status, matriculation_status,
+              profiles (full_name, avatar_url),
+              categories (name, color, icon)
+            `)
+            .eq('id', id)
+            .single(),
+          supabase
+            .from('reviews')
+            .select(`
+              id, rating, comment, images, created_at,
+              profiles (full_name)
+            `)
+            .eq('provider_id', id)
+            .order('created_at', { ascending: false }),
+        ]);
+
+        const pData = pResult.data;
+        const rData = rResult.data;
 
         if (pData) {
           setProvider({
@@ -60,15 +73,6 @@ export default function ProviderDetailPage() {
           });
         }
 
-        const { data: rData } = await supabase
-          .from('reviews')
-          .select(`
-            id, rating, comment, images, created_at,
-            profiles (full_name)
-          `)
-          .eq('provider_id', id)
-          .order('created_at', { ascending: false });
-
         if (rData) {
           setProviderReviews(rData.map(r => ({
             id: r.id,
@@ -80,25 +84,25 @@ export default function ProviderDetailPage() {
           })));
         }
 
-        // Verificar si el usuario autenticado puede dejar reseña
         if (user) {
-          const { data: bookingCheck } = await supabase
-            .from('bookings')
-            .select('id')
-            .eq('client_id', user.id)
-            .eq('provider_id', id)
-            .eq('status', 'released')
-            .limit(1);
-          setCanReview(bookingCheck && bookingCheck.length > 0);
+          const [bookingResult, reviewResult] = await Promise.all([
+            supabase
+              .from('bookings')
+              .select('id')
+              .eq('client_id', user.id)
+              .eq('provider_id', id)
+              .eq('status', 'released')
+              .limit(1),
+            supabase
+              .from('reviews')
+              .select('id')
+              .eq('client_id', user.id)
+              .eq('provider_id', id)
+              .limit(1),
+          ]);
 
-          // Verificar si ya dejó reseña para esta reserva
-          const { data: reviewCheck } = await supabase
-            .from('reviews')
-            .select('id')
-            .eq('client_id', user.id)
-            .eq('provider_id', id)
-            .limit(1);
-          setAlreadyReviewed(reviewCheck && reviewCheck.length > 0);
+          setCanReview(bookingResult.data && bookingResult.data.length > 0);
+          setAlreadyReviewed(reviewResult.data && reviewResult.data.length > 0);
         }
       } catch (err) {
         console.error('Error cargando perfil:', err);
@@ -109,7 +113,7 @@ export default function ProviderDetailPage() {
 
     fetchProvider();
     setVisibleReviews(10);
-  }, [id]);
+  }, [id, user?.id]);
 
   if (loading) {
     return <div style={{ padding: 'var(--space-2xl)', textAlign: 'center' }}>Cargando perfil...</div>;
