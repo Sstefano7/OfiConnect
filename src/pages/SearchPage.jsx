@@ -83,21 +83,24 @@ export default function SearchPage() {
     if (catId) setSelectedCategory(parseInt(catId));
     if (q) setSearchQuery(q);
 
-    // Request real GPS location
     if (!navigator.geolocation) {
       setGpsError(true);
     } else {
+      let cancelled = false;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          if (cancelled) return;
           setUserLocation([pos.coords.latitude, pos.coords.longitude]);
           setGpsError(false);
         },
         (err) => {
+          if (cancelled) return;
           console.warn('GPS error:', err.message);
           setGpsError(true);
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
       );
+      return () => { cancelled = true; };
     }
   }, [searchParams]);
 

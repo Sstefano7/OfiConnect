@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -16,6 +16,7 @@ export default function ProviderDetailPage() {
   const [providerReviews, setProviderReviews] = useState([]);
   const [showPhone, setShowPhone] = useState(false);
   const [showToast, setShowToast] = useState(false);
+  const toastTimerRef = useRef(null);
   const [canReview, setCanReview] = useState(false);
   const [alreadyReviewed, setAlreadyReviewed] = useState(false);
   const [visibleReviews, setVisibleReviews] = useState(10);
@@ -115,6 +116,10 @@ export default function ProviderDetailPage() {
     setVisibleReviews(10);
   }, [id, user?.id]);
 
+  useEffect(() => {
+    return () => clearTimeout(toastTimerRef.current);
+  }, []);
+
   if (loading) {
     return <div style={{ padding: 'var(--space-2xl)', textAlign: 'center' }}>Cargando perfil...</div>;
   }
@@ -206,7 +211,8 @@ export default function ProviderDetailPage() {
       setNewReview({ rating: 0, comment: '', images: [] });
       setShowReviewForm(false);
       setShowToast(true);
-      setTimeout(() => setShowToast(false), 3000);
+      clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setShowToast(false), 3000);
       
       // Update provider rating counts incrementally
       await supabase.from('providers')
@@ -369,7 +375,7 @@ export default function ProviderDetailPage() {
                     position: 'relative', overflow: 'hidden',
                   }}>
                     {typeof img === 'string' && img.startsWith('http') ? (
-                      <img src={img} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img loading="lazy" src={img} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
                       <span style={{ fontSize: '1.2rem' }}>🖼️</span>
                     )}
@@ -457,7 +463,7 @@ export default function ProviderDetailPage() {
                     onMouseOut={(e) => { e.currentTarget.style.transform = 'scale(1)'; e.currentTarget.style.boxShadow = 'none'; }}
                   >
                     {typeof img === 'string' && img.startsWith('http') ? (
-                      <img src={img} alt="Trabajo adjunto" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img loading="lazy" src={img} alt="Trabajo adjunto" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                     ) : (
                       <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem' }}>🖼️</div>
                     )}
@@ -499,7 +505,7 @@ export default function ProviderDetailPage() {
               marginBottom: 'var(--space-md)', overflow: 'hidden'
             }}>
               {typeof lightboxImage === 'string' && lightboxImage.startsWith('http') ? (
-                <img src={lightboxImage} alt="Trabajo detallado" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                <img loading="lazy" src={lightboxImage} alt="Trabajo detallado" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
               ) : (
                 <span style={{ fontSize: '5rem' }}>🖼️</span>
               )}

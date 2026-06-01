@@ -16,13 +16,17 @@ export default function HomePage() {
   const [userLocation, setUserLocation] = useState([-34.6037, -58.3816]); // Default: Buenos Aires
 
   useEffect(() => {
-    // Intentar obtener ubicación (si ya tiene permiso)
     if (navigator.geolocation) {
+      let cancelled = false;
       navigator.geolocation.getCurrentPosition(
-        (pos) => setUserLocation([pos.coords.latitude, pos.coords.longitude]),
-        () => console.warn('Ubicación no obtenida en Home')
+        (pos) => { if (!cancelled) setUserLocation([pos.coords.latitude, pos.coords.longitude]); },
+        () => { if (!cancelled) console.warn('Ubicación no obtenida en Home'); }
       );
+      return () => { cancelled = true; };
     }
+  }, []);
+
+  useEffect(() => {
 
     const fetchHomeData = async () => {
       setLoading(true);
