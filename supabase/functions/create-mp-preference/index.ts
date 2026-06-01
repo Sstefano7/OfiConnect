@@ -1,4 +1,3 @@
-// @ts-ignore: Deno types — this file runs in Supabase Edge Runtime (Deno), not Node.js
 /// <reference lib="deno.window" />
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
@@ -18,6 +17,8 @@ const corsHeaders = (origin: string) => ({
   'Access-Control-Allow-Origin': origin,
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 })
+
+const COMMISSION_RATE = 0.10
 
 serve(async (req) => {
   const origin = getOrigin(req)
@@ -61,7 +62,7 @@ serve(async (req) => {
     const { data: booking, error: bookingError } = await supabaseClient
       .from('bookings')
       .select(`
-        id, description, deposit_amount, client_id, status,
+        id, description, agreed_amount, client_id, status,
         providers:provider_id ( id, profiles ( full_name ) )
       `)
       .eq('id', bookingId)
@@ -89,15 +90,26 @@ serve(async (req) => {
       ? booking.providers[0]
       : booking.providers
     const providerName = (providerData as any)?.profiles?.full_name || 'Prestador'
+    const totalAmount = Number(booking.agreed_amount)
+    const commissionAmount = Math.round(totalAmount * COMMISSION_RATE)
+
+    // Save commission amount in the booking
+    await supabaseClient
+      .from('bookings')
+      .update({ commission_amount: commissionAmount })
+      .eq('id', booking.id)
+
+    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
+    const webhookUrl = `${supabaseUrl}/functions/v1/mp-webhook`
 
     const mpBody = {
       items: [
         {
           id: booking.id,
-          title: `Señal - ${providerName}`,
+          title: `Pago completo - ${providerName}`,
           description: booking.description,
           quantity: 1,
-          unit_price: Number(booking.deposit_amount),
+          unit_price: totalAmount,
           currency_id: 'ARS',
         },
       ],
@@ -106,6 +118,7 @@ serve(async (req) => {
         failure: `${origin}/payment-result?status=failure&booking=${booking.id}`,
         pending: `${origin}/payment-result?status=pending&booking=${booking.id}`,
       },
+      notification_url: webhookUrl,
       external_reference: booking.id,
       statement_descriptor: 'OfiConnect',
     }
