@@ -128,7 +128,7 @@ export default function SearchPage() {
       result = result.filter(p => p.is_available);
     }
 
-    // Calcular distancia dinámicamente con la ubicación actual
+    // Calcular distancia solo para los proveedores ya filtrados
     result = result.map(p => ({
       ...p,
       distance: calculateDistance(userLocation[0], userLocation[1], p.lat, p.lng)
