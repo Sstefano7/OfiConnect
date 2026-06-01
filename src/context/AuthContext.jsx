@@ -10,6 +10,16 @@ export function AuthProvider({ children }) {
   const [totalUnread, setTotalUnread] = useState(0);
   const [connectionSlow, setConnectionSlow] = useState(false); // true cuando Supabase tarda (cold start)
 
+  const PROFILE_TIMEOUT = 8000; // ms — si getProfile excede esto, usa fallback
+
+  const getProfileWithTimeout = async (sessionUser) => {
+    const result = await Promise.race([
+      getProfile(sessionUser),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('getProfile timeout')), PROFILE_TIMEOUT)),
+    ]);
+    return result;
+  };
+
   // Fetch complete user profile from the database.
   // IMPORTANT: always returns a user object — never null — so the app never
   // redirects to login when the session is valid but the DB query is slow.
@@ -82,7 +92,7 @@ export function AuthProvider({ children }) {
         if (error) throw error;
 
         if (data?.session?.user && isMounted) {
-          const profile = await getProfile(data.session.user);
+          const profile = await getProfileWithTimeout(data.session.user);
           if (isMounted) setUser(profile);
         } else if (isMounted) {
           setUser(null);
@@ -111,7 +121,7 @@ export function AuthProvider({ children }) {
 
       try {
         if (session?.user && isMounted) {
-          const profile = await getProfile(session.user);
+          const profile = await getProfileWithTimeout(session.user);
           if (isMounted) setUser(profile);
         } else if (isMounted) {
           setUser(null);
