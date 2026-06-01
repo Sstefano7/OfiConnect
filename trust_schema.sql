@@ -136,5 +136,61 @@ CREATE TRIGGER after_booking_disputed
   AFTER UPDATE ON public.bookings
   FOR EACH ROW EXECUTE PROCEDURE public.update_client_dispute_count();
 
--- ── 8. Habilitar Realtime en client_reviews ───────────────────────────
+-- ── 8. Trigger: auto-liberar cuando cliente confirma ──────────────────
+CREATE OR REPLACE FUNCTION public.auto_release_on_client_confirm()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.status = 'completed_by_client' THEN
+    NEW.status := 'released';
+    NEW.completed_at := now();
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS after_client_confirm ON public.bookings;
+CREATE TRIGGER after_client_confirm
+  BEFORE UPDATE OF status ON public.bookings
+  FOR EACH ROW
+  WHEN (NEW.status = 'completed_by_client')
+  EXECUTE PROCEDURE public.auto_release_on_client_confirm();
+
+-- ── 9. Trigger: incrementar jobs_completed al liberar pago ────────────
+CREATE OR REPLACE FUNCTION public.increment_jobs_completed()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF NEW.status = 'released' AND (OLD.status IS DISTINCT FROM 'released') THEN
+    UPDATE public.providers SET
+      jobs_completed = COALESCE(jobs_completed, 0) + 1
+    WHERE id = NEW.provider_id;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS after_booking_released ON public.bookings;
+CREATE TRIGGER after_booking_released
+  AFTER UPDATE OF status ON public.bookings
+  FOR EACH ROW
+  WHEN (NEW.status = 'released')
+  EXECUTE PROCEDURE public.increment_jobs_completed();
+
+-- ── 10. Trigger: recalcular rating del prestador al recibir reseña ────
+CREATE OR REPLACE FUNCTION public.recalculate_provider_rating()
+RETURNS TRIGGER AS $$
+BEGIN
+  UPDATE public.providers SET
+    rating = (SELECT AVG(rating)::DECIMAL(3,2) FROM public.reviews WHERE provider_id = NEW.provider_id),
+    review_count = (SELECT COUNT(*) FROM public.reviews WHERE provider_id = NEW.provider_id)
+  WHERE id = NEW.provider_id;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+DROP TRIGGER IF EXISTS after_provider_review ON public.reviews;
+CREATE TRIGGER after_provider_review
+  AFTER INSERT OR DELETE ON public.reviews
+  FOR EACH ROW EXECUTE PROCEDURE public.recalculate_provider_rating();
+
+-- ── 11. Habilitar Realtime en client_reviews ──────────────────────────
 ALTER PUBLICATION supabase_realtime ADD TABLE public.client_reviews;
