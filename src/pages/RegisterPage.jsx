@@ -168,11 +168,11 @@ export default function RegisterPage() {
               type="password"
               name="password"
               className="form-input"
-              placeholder="Mínimo 6 caracteres"
+              placeholder="Mínimo 8 caracteres, 1 mayúscula, 1 número"
               value={formData.password}
               onChange={handleChange}
               required
-              minLength={6}
+              minLength={8}
             />
           </div>
 

@@ -220,8 +220,17 @@ export function AuthProvider({ children }) {
   const register = useCallback(async (data) => {
     setError(null);
     try {
-      if (data.password.length < 6) {
-        throw new Error('La contraseña debe tener al menos 6 caracteres.');
+      if (data.password.length < 8) {
+        throw new Error('La contraseña debe tener al menos 8 caracteres.');
+      }
+      if (!/[A-Z]/.test(data.password)) {
+        throw new Error('La contraseña debe contener al menos una mayúscula.');
+      }
+      if (!/[a-z]/.test(data.password)) {
+        throw new Error('La contraseña debe contener al menos una minúscula.');
+      }
+      if (!/[0-9]/.test(data.password)) {
+        throw new Error('La contraseña debe contener al menos un número.');
       }
 
       const { data: signUpData, error } = await supabase.auth.signUp({
