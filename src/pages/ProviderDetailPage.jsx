@@ -16,8 +16,9 @@ export default function ProviderDetailPage() {
   const [providerReviews, setProviderReviews] = useState([]);
   const [showPhone, setShowPhone] = useState(false);
   const [showToast, setShowToast] = useState(false);
-  const [canReview, setCanReview] = useState(false); // true si el usuario tiene reserva released con este proveedor
+  const [canReview, setCanReview] = useState(false);
   const [alreadyReviewed, setAlreadyReviewed] = useState(false);
+  const [visibleReviews, setVisibleReviews] = useState(10);
   
   const [provider, setProvider] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -107,6 +108,7 @@ export default function ProviderDetailPage() {
     };
 
     fetchProvider();
+    setVisibleReviews(10);
   }, [id]);
 
   if (loading) {
@@ -417,7 +419,7 @@ export default function ProviderDetailPage() {
         )}
 
         {/* Reviews List */}
-        {providerReviews.map(review => (
+        {providerReviews.slice(0, visibleReviews).map(review => (
           <div key={review.id} className="review-card">
             <div className="review-card-header">
               <div className="review-card-user">
@@ -461,6 +463,13 @@ export default function ProviderDetailPage() {
             )}
           </div>
         ))}
+        {providerReviews.length > visibleReviews && (
+          <div style={{ textAlign: 'center', marginTop: 'var(--space-lg)' }}>
+            <button className="btn btn-secondary btn-sm" onClick={() => setVisibleReviews(prev => prev + 10)}>
+              Ver más reseñas ({providerReviews.length - visibleReviews} restantes)
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Toast */}
