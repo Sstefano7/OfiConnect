@@ -10,10 +10,22 @@ ON CONFLICT (id) DO NOTHING;
 
 -- ============== ROW LEVEL SECURITY (RLS) ============== --
 
--- 1. Lectura Pública: Cualquier persona puede ver las imágenes (es un marketplace público)
+-- 1. Lectura Pública: Archivos fuera de la carpeta verification/ son públicos
 CREATE POLICY "Archivos multimedia públicos" 
 ON storage.objects FOR SELECT 
-USING (bucket_id = 'oficonnect-media');
+USING (
+  bucket_id = 'oficonnect-media'
+  AND storage.foldername(name)[1] != 'verification'
+);
+
+-- 2. Lectura restringida: Solo el dueño puede leer sus documentos de verificación
+CREATE POLICY "Documentos de verificación privados" 
+ON storage.objects FOR SELECT 
+USING (
+  bucket_id = 'oficonnect-media'
+  AND storage.foldername(name)[1] = 'verification'
+  AND auth.uid() = owner
+);
 
 -- 2. Subida Restringida: Solo usuarios autenticados pueden subir archivos
 CREATE POLICY "Usuarios autenticados pueden subir archivos" 
