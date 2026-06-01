@@ -7,7 +7,7 @@ import BrandLoader from '../components/BrandLoader';
 
 const STATUS_LABELS = {
   pending_payment:         { label: 'Esperando pago',        color: '#FFD700', icon: '⏳' },
-  paid_escrow:             { label: 'Señal pagada',           color: '#2ECC71', icon: '✅' },
+  paid_escrow:             { label: 'Pago retenido (escrow)', color: '#2ECC71', icon: '🔒' },
   in_progress:             { label: 'En progreso',            color: '#3498DB', icon: '🔧' },
   completed_by_provider:   { label: 'Finalizado por prestador', color: '#9B59B6', icon: '🏁' },
   completed_by_client:     { label: 'Confirmado por cliente',  color: '#2ECC71', icon: '🎉' },
@@ -153,13 +153,13 @@ export default function PaymentResultPage() {
           fontSize: '1.5rem', fontWeight: 800, marginBottom: 'var(--space-sm)',
           color: isPaid ? 'var(--green)' : isFailed ? 'var(--red)' : 'var(--yellow)'
         }}>
-          {isPaid ? '¡Señal pagada con éxito!'
+          {isPaid ? '¡Pago completado con éxito! 🔒'
            : isFailed ? 'El pago no se pudo procesar'
            : 'Pago en revisión'}
         </h2>
         <p style={{ color: 'var(--text-secondary)' }}>
           {isPaid
-            ? 'Tu señal quedó retenida de forma segura. El dinero se libera cuando ambas partes confirmen la finalización.'
+            ? 'El 100% del pago está retenido de forma segura (escrow). El dinero se libera al prestador cuando confirmes que el trabajo está completo.'
             : isFailed
               ? 'Podés intentar pagar de nuevo o elegir otro método.'
               : 'El pago está siendo procesado. Te notificaremos cuando se confirme.'}
@@ -204,16 +204,8 @@ export default function PaymentResultPage() {
               </span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Señal pagada</span>
-              <span style={{ color: 'var(--green)', fontWeight: 700 }}>
-                ${booking.deposit_amount?.toLocaleString('es-AR')}
-              </span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Resto a pagar</span>
-              <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
-                ${(booking.agreed_amount - booking.deposit_amount)?.toLocaleString('es-AR')} (efectivo al finalizar)
-              </span>
+              <span>Método de pago</span>
+              <span style={{ color: 'var(--green)', fontWeight: 600 }}>🔒 Escrow (100% retenido)</span>
             </div>
           </div>
         </div>
@@ -228,7 +220,7 @@ export default function PaymentResultPage() {
         }}>
           <h3 style={{ marginBottom: 'var(--space-md)' }}>👤 Datos del prestador</h3>
           <p style={{ color: 'var(--text-tertiary)', fontSize: '0.82rem', marginBottom: 'var(--space-md)' }}>
-            🔒 Esta información se revela únicamente después del pago de la señal.
+            🔒 Prestador confirmado para el servicio.
           </p>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-md)', marginBottom: 'var(--space-lg)' }}>
@@ -300,7 +292,7 @@ export default function PaymentResultPage() {
             {processing ? '...' : '✅ Confirmar — trabajo finalizado'}
           </button>
           <p style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', textAlign: 'center', marginTop: 'var(--space-sm)' }}>
-            Al confirmar se liberará el pago de la señal al prestador.
+            Al confirmar se liberará el pago retenido al prestador (menos comisión de OfiConnect).
           </p>
         </div>
       )}
