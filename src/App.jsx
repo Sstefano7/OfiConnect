@@ -17,6 +17,7 @@ const BookingsListPage = lazy(() => import('./pages/BookingsListPage'));
 const PaymentResultPage = lazy(() => import('./pages/PaymentResultPage'));
 const ProviderOnboarding = lazy(() => import('./pages/ProviderOnboarding'));
 const AdminVerificationPage = lazy(() => import('./pages/AdminVerificationPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function PageLoader() {
   return (
@@ -78,8 +79,8 @@ function AppRoutes() {
         <Route path="admin/verificacion" element={<AdminVerificationPage />} />
       </Route>
 
-      {/* Fallback */}
-      <Route path="*" element={<Navigate to="/" replace />} />
+      {/* 404 — Alias público (no requiere auth) */}
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
