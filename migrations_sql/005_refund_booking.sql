@@ -1,0 +1,12 @@
+-- ============================================================
+-- OfiConnect — Reembolso de bookings cancelados
+-- ============================================================
+-- La Edge Function 'refund-booking' se encarga de:
+--   1. Verificar que el usuario es el cliente o admin
+--   2. Llamar a la API de MercadoPago para reembolsar el pago
+--   3. Actualizar el booking a 'cancelled'
+--
+-- Uso: POST /functions/v1/refund-booking
+-- Body: { "bookingId": "uuid-del-booking" }
+-- Auth: Requiere JWT del cliente o admin
+-- ============================================================

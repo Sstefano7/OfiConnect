@@ -8,6 +8,8 @@ import DisputeModal from '../components/DisputeModal';
 import ClientRiskBadge from '../components/ClientRiskBadge';
 import BrandLoader from '../components/BrandLoader';
 
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+
 const STATUS_LABELS = {
   pending_payment:         { label: 'Esperando pago',           color: '#FFD700', icon: '⏳' },
   paid_escrow:             { label: 'Pago retenido (escrow)',   color: '#2ECC71', icon: '🔒' },
@@ -485,7 +487,46 @@ export default function BookingsListPage() {
     return () => supabase.removeChannel(channel);
   }, [bookings, isProvider]);
 
-  const handleAction = async (bookingId, newStatus, providerId) => {
+  const handleCancelRefund = async (booking) => {
+    const confirmed = window.confirm(
+      booking.mp_payment_id
+        ? '¿Cancelar la reserva? El pago será reembolsado al cliente (menos comisiones de MP).'
+        : '¿Cancelar la reserva?'
+    );
+    if (!confirmed) return;
+
+    setProcessing(booking.id);
+    try {
+      if (booking.mp_payment_id && booking.mp_payment_status === 'approved') {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session) throw new Error('No hay sesión activa');
+
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/refund-booking`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({ bookingId: booking.id }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al procesar el reembolso');
+        alert(data.message || '✅ Reembolso procesado exitosamente');
+      } else {
+        await supabase.from('bookings')
+          .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+          .eq('id', booking.id);
+      }
+
+      setBookings(prev => prev.map(b => b.id === booking.id ? { ...b, status: 'cancelled' } : b));
+    } catch (err) {
+      console.error(err);
+      alert('Error: ' + err.message);
+    } finally {
+      setProcessing(null);
+    }
+  };
     setProcessing(bookingId);
     try {
       await supabase.from('bookings')
@@ -780,6 +821,18 @@ export default function BookingsListPage() {
                             style={{ background: 'linear-gradient(135deg, var(--green), #27ae60)' }}
                           >
                             ✅ Confirmar finalización
+                          </button>
+                        )}
+
+                        {/* Cancelar reserva (cliente) */}
+                        {!isProvider && (booking.status === 'pending_payment' || (booking.status === 'paid_escrow' && booking.mp_payment_status === 'approved')) && (
+                          <button
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleCancelRefund(booking)}
+                            disabled={processing === booking.id}
+                            style={{ color: 'var(--red)', borderColor: 'var(--red)' }}
+                          >
+                            {booking.mp_payment_id ? '↩ Cancelar y reembolsar' : '❌ Cancelar reserva'}
                           </button>
                         )}
 
