@@ -121,6 +121,7 @@ serve(async (req) => {
       notification_url: webhookUrl,
       external_reference: booking.id,
       statement_descriptor: 'OfiConnect',
+      marketplace_fee: commissionAmount,
     }
 
     const mpRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
