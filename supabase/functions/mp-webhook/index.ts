@@ -2,6 +2,53 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+async function verifySignature(req: Request, body: string): Promise<boolean> {
+  const webhookSecret = Deno.env.get('MP_WEBHOOK_SECRET')
+  if (!webhookSecret) {
+    console.warn('MP_WEBHOOK_SECRET not configured — skipping signature verification')
+    return true
+  }
+
+  const signatureHeader = req.headers.get('x-signature')
+  if (!signatureHeader) {
+    console.error('Missing x-signature header')
+    return false
+  }
+
+  const parts = signatureHeader.split(',')
+  let ts = ''
+  let v1 = ''
+
+  for (const part of parts) {
+    const [key, value] = part.trim().split('=')
+    if (key === 'ts') ts = value
+    if (key === 'v1') v1 = value
+  }
+
+  if (!ts || !v1) {
+    console.error('Invalid x-signature format:', signatureHeader)
+    return false
+  }
+
+  const encoder = new TextEncoder()
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(webhookSecret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+
+  const dataToSign = ts + '.' + body
+  const signatureBytes = await crypto.subtle.sign('HMAC', key, encoder.encode(dataToSign))
+
+  const computed = Array.from(new Uint8Array(signatureBytes))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+
+  return computed === v1
+}
+
 serve(async (req) => {
   try {
     // Handle Mercado Pago IPN
@@ -13,10 +60,19 @@ serve(async (req) => {
     const topic = url.searchParams.get('topic')
     const queryId = url.searchParams.get('id')
     let paymentId = queryId
+    let rawBody = ''
 
     // Pattern 1: JSON body from webhook
-    if (!paymentId && req.method === 'POST') {
-      const body = await req.json().catch(() => ({}))
+    if (req.method === 'POST') {
+      rawBody = await req.text()
+      const body = JSON.parse(rawBody)
+
+      // Verify x-signature
+      if (!(await verifySignature(req, rawBody))) {
+        console.error('Invalid webhook signature — possible spoofing attempt')
+        return new Response('ok', { status: 200 })
+      }
+
       if (body.data?.id) {
         paymentId = String(body.data.id)
       } else if (body.action?.includes('payment')) {
