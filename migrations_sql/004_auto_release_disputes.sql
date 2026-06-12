@@ -1,0 +1,26 @@
+-- ============================================================
+-- OfiConnect — Auto-release de disputas vencidas (72h)
+-- Ejecutar en el Editor SQL de Supabase
+-- ============================================================
+-- Requiere: extensión pg_cron (plan Pro) o configurar cron externo
+-- apuntando a: https://PROYECTO.supabase.co/functions/v1/release-disputes
+--
+-- Alternativa gratuita: cron-job.org haciendo GET a la URL de la función.
+-- ============================================================
+
+-- Crear la función auxiliar que ejecuta la Edge Function via pg_net
+-- (solo si se usa pg_cron)
+
+-- Programar ejecución cada hora (descomentar si está disponible pg_cron)
+-- SELECT cron.schedule(
+--   'release-disputes',
+--   '0 * * * *',
+--   $$
+--   SELECT net.http_post(
+--     url := 'https://PROYECTO.supabase.co/functions/v1/release-disputes',
+--     headers := jsonb_build_object(
+--       'Authorization', 'Bearer ' || current_setting('supabase.service_role_key')
+--     )
+--   ) AS request_id;
+--   $$
+-- );
