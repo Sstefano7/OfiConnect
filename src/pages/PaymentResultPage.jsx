@@ -38,17 +38,9 @@ export default function PaymentResultPage() {
     if (!resolvedBookingId || !user) { setLoading(false); return; }
 
     const fetchData = async () => {
-      // If payment was successful, update DB
-      if (status === 'success' && paymentId) {
-        await supabase
-          .from('bookings')
-          .update({
-            status: 'paid_escrow',
-            mp_payment_id: paymentId,
-            mp_payment_status: 'approved',
-          })
-          .eq('id', resolvedBookingId);
-      }
+      // El estado del booking solo lo actualiza el webhook mp-webhook
+      // luego de verificar el pago contra la API de MercadoPago.
+      // No se debe confiar en parámetros de URL del frontend.
 
       const { data, error } = await supabase
         .from('bookings')
