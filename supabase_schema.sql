@@ -63,7 +63,10 @@ CREATE POLICY "Categorías visibles para todos" ON public.categories FOR SELECT 
 CREATE POLICY "Perfiles visibles para todos" ON public.profiles FOR SELECT USING (true);
 CREATE POLICY "Usuarios pueden actualizar su propio perfil" ON public.profiles FOR UPDATE USING (auth.uid() = id);
 
--- Proveedores (Todos pueden ver, solo el dueño puede modificar su data de proveedor)
+-- Proveedores (Todos pueden ver info básica, solo el dueño puede modificar su data de proveedor)
+-- NOTA: El campo phone NO debe incluirse en queries SELECT públicas.
+-- Para obtener el teléfono, usar una Edge Function que verifique que el usuario
+-- tiene una relación activa (booking confirmado) con el proveedor.
 CREATE POLICY "Proveedores visibles para todos" ON public.providers FOR SELECT USING (true);
 CREATE POLICY "Proveedores pueden modificar su perfil comercial" ON public.providers FOR UPDATE USING (auth.uid() = id);
 

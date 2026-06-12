@@ -45,8 +45,6 @@ export default function HomePage() {
             .eq('is_available', true)
             .not('description', 'is', null)
             .neq('description', '')
-            .not('phone', 'is', null)
-            .neq('phone', '')
             .order('rating', { ascending: false })
             .limit(6)
         ]);

@@ -38,8 +38,6 @@ export default function SearchPage() {
           `)
           .not('description', 'is', null)
           .neq('description', '')
-          .not('phone', 'is', null)
-          .neq('phone', '')
           .not('category_id', 'is', null)
         ]);
 
