@@ -11,13 +11,12 @@ CREATE TABLE IF NOT EXISTS public.bookings (
   description TEXT NOT NULL,
   scheduled_date DATE,
   agreed_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-  deposit_amount DECIMAL(12,2) NOT NULL DEFAULT 0,  -- 30% del agreed_amount
   scheduled_time TIME,
   location_address TEXT,
   status TEXT DEFAULT 'pending_payment' CHECK (
     status IN (
-      'pending_payment',      -- Esperando pago de señal
-      'paid_escrow',          -- Señal pagada, dinero retenido
+      'pending_payment',      -- Esperando pago
+      'paid_escrow',          -- Pago retenido (escrow)
       'in_progress',          -- Proveedor en camino / trabajando
       'completed_by_provider',-- Proveedor marcó como terminado
       'completed_by_client',  -- Cliente confirmó finalización
@@ -26,7 +25,6 @@ CREATE TABLE IF NOT EXISTS public.bookings (
       'disputed'              -- En disputa
     )
   ),
-  deposit_amount DECIMAL(12,2) DEFAULT 0,  -- Ya no se usa (histórico). Ahora es 100% escrow.
   commission_amount DECIMAL(12,2) DEFAULT 0, -- 10% comisión de OfiConnect
   mp_preference_id TEXT,      -- ID de la preferencia de MercadoPago
   mp_payment_id TEXT,         -- ID del pago aprobado
