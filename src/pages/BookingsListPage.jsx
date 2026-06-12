@@ -527,6 +527,8 @@ export default function BookingsListPage() {
       setProcessing(null);
     }
   };
+
+  const handleAction = async (bookingId, newStatus) => {
     setProcessing(bookingId);
     try {
       await supabase.from('bookings')
