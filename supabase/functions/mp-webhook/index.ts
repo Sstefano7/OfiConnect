@@ -2,11 +2,44 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-async function verifySignature(req: Request, body: string): Promise<boolean> {
+// MercadoPago official signature algorithm:
+//   manifest = "id:<data.id>;request-id:<x-request-id>;ts:<ts>;"
+//   v1 = hex(HMAC-SHA256(webhookSecret, manifest))
+// where data.id comes as a URL query param, x-request-id from the header,
+// and ts from the x-signature header. Pairs with missing values are omitted.
+const MAX_SIGNATURE_AGE_MS = 10 * 60 * 1000
+
+function timingSafeEqual(a: string, b: string): boolean {
+  const ba = new TextEncoder().encode(a)
+  const bb = new TextEncoder().encode(b)
+  if (ba.length !== bb.length) return false
+  let result = 0
+  for (let i = 0; i < ba.length; i++) {
+    result |= ba[i] ^ bb[i]
+  }
+  return result === 0
+}
+
+async function hexHmacSha256(secret: string, message: string): Promise<string> {
+  const encoder = new TextEncoder()
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  )
+  const signatureBytes = await crypto.subtle.sign('HMAC', key, encoder.encode(message))
+  return Array.from(new Uint8Array(signatureBytes))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+}
+
+async function verifySignature(req: Request, url: URL): Promise<boolean> {
   const webhookSecret = Deno.env.get('MP_WEBHOOK_SECRET')
   if (!webhookSecret) {
-    console.warn('MP_WEBHOOK_SECRET not configured — skipping signature verification')
-    return true
+    console.error('MP_WEBHOOK_SECRET not configured — rejecting webhook (fail closed)')
+    return false
   }
 
   const signatureHeader = req.headers.get('x-signature')
@@ -30,23 +63,28 @@ async function verifySignature(req: Request, body: string): Promise<boolean> {
     return false
   }
 
-  const encoder = new TextEncoder()
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(webhookSecret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  )
+  const tsMs = Number(ts)
+  if (!Number.isFinite(tsMs)) {
+    console.error('Invalid x-signature ts:', ts)
+    return false
+  }
+  if (Math.abs(Date.now() - tsMs) > MAX_SIGNATURE_AGE_MS) {
+    console.error('x-signature timestamp outside tolerance window:', ts)
+    return false
+  }
 
-  const dataToSign = ts + '.' + body
-  const signatureBytes = await crypto.subtle.sign('HMAC', key, encoder.encode(dataToSign))
+  const dataId = url.searchParams.get('data.id')
+  const requestId = req.headers.get('x-request-id')
 
-  const computed = Array.from(new Uint8Array(signatureBytes))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
+  const manifestParts: string[] = []
+  if (dataId) manifestParts.push(`id:${dataId.toLowerCase()}`)
+  if (requestId) manifestParts.push(`request-id:${requestId}`)
+  manifestParts.push(`ts:${ts}`)
+  const manifest = manifestParts.join(';') + ';'
 
-  return computed === v1
+  const computed = await hexHmacSha256(webhookSecret, manifest)
+
+  return timingSafeEqual(computed, v1.toLowerCase())
 }
 
 serve(async (req) => {
@@ -67,17 +105,16 @@ serve(async (req) => {
       rawBody = await req.text()
       const body = JSON.parse(rawBody)
 
-      // Verify x-signature
-      if (!(await verifySignature(req, rawBody))) {
+      // Verify x-signature using MP's official algorithm (query data.id + headers)
+      if (!(await verifySignature(req, url))) {
         console.error('Invalid webhook signature — possible spoofing attempt')
         return new Response('ok', { status: 200 })
       }
 
-      if (body.data?.id) {
-        paymentId = String(body.data.id)
-      } else if (body.action?.includes('payment')) {
-        paymentId = body.data?.id
-      }
+      // data.id appears both as URL query param and in the JSON body; prefer the query param
+      const queryDataId = url.searchParams.get('data.id')
+      const bodyDataId = body.data?.id ? String(body.data.id) : undefined
+      paymentId = queryDataId ?? bodyDataId
     }
 
     if (!paymentId) {
