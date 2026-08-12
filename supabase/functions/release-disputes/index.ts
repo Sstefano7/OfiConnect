@@ -1,8 +1,37 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-serve(async (_req) => {
+function timingSafeEqual(a: string, b: string): boolean {
+  const ba = new TextEncoder().encode(a)
+  const bb = new TextEncoder().encode(b)
+  if (ba.length !== bb.length) return false
+  let result = 0
+  for (let i = 0; i < ba.length; i++) {
+    result |= ba[i] ^ bb[i]
+  }
+  return result === 0
+}
+
+function authorize(req: Request): boolean {
+  const expected = Deno.env.get('RELEASE_DISPUTES_SECRET')
+  if (!expected) {
+    console.error('RELEASE_DISPUTES_SECRET not configured — denying (fail closed)')
+    return false
+  }
+  const provided = req.headers.get('x-cron-secret')
+  if (!provided) {
+    console.error('Missing x-cron-secret header')
+    return false
+  }
+  return timingSafeEqual(provided, expected)
+}
+
+serve(async (req) => {
   try {
+    if (!authorize(req)) {
+      return new Response('forbidden', { status: 403 })
+    }
+
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',

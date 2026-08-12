@@ -32,3 +32,12 @@ dist-ssr
 # Custom scripts
 storage_schema.sql
 supabase_schema.sql
+.gstack/
+.vercel
+.env*
+
+# Supabase CLI artifacts
+supabase/.temp/
+
+# Accidentally-copied home directory (never commit ~/.config etc.)
+~/
