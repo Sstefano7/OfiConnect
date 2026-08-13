@@ -2,7 +2,7 @@
 
 **Fecha:** 2026-08-12
 **URL:** https://oficonnect.vercel.app
-**Deploy:** `8zswg6gbv` · **Commit:** `117651e`
+**Deploy:** `8zswg6gbv` → `1ne6b9d1d` · **Commit:** `117651e` → `(sw/CSP fix)`
 
 ## Resultado global: ✅ APTO PARA PRODUCCIÓN
 
@@ -56,6 +56,11 @@
 - `cross-origin-opener-policy` ausente.
 - `/vite.svg` devuelve el index (fallback SPA de Vercel).
 - Branding de Google en pantalla de consentimiento (cosmético, ignorado por decisión).
+
+## Fix PWA/CSP (post-reporte)
+- `sw.js` ahora solo intercepta GET same-origin (antes cacheaba/refeteaba toda cross-origin bajo la CSP → errores con Google Fonts y la orquestación de Cloudflare). Caché bump a `oficonnect-v2`.
+- CSP `connect-src` ampliado con `fonts.googleapis.com`, `fonts.gstatic.com` y `challenges.cloudflare.com` (necesarios para preconnect y el captcha).
+- Deploy: `1ne6b9d1d`.
 
 ## Pendientes
 - Flujo completo cliente/proveedor: reserva → pago MercadoPago → webhook → `released` → review (requiere datos reales de MP).
