@@ -121,7 +121,10 @@ serve(async (req) => {
       notification_url: webhookUrl,
       external_reference: booking.id,
       statement_descriptor: 'OfiConnect',
-      marketplace_fee: commissionAmount,
+      // NOTA: marketplace_fee NO se envía. Requiere que la app esté configurada
+      // como marketplace en MercadoPago; sin eso, la preferencia se crea pero el
+      // pago falla al procesarse ("no pudimos" en el checkout). La comisión se
+      // registra en commission_amount (DB) y se liquida por otro mecanismo.
     }
 
     const mpRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
