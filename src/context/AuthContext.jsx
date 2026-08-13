@@ -9,21 +9,37 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState(null);
   const [totalUnread, setTotalUnread] = useState(0);
   const [connectionSlow, setConnectionSlow] = useState(false); // true cuando Supabase tarda (cold start)
+  const isMountedRef = useRef(true);
+
+  useEffect(() => () => { isMountedRef.current = false; }, []);
 
   const PROFILE_TIMEOUT = 8000; // ms — si getProfile excede esto, usa fallback
+
+  // Perfil inmediato desde la sesión/metadata (localStorage, sin red).
+  // Permite renderear la app al instante; luego getProfileWithTimeout
+  // rellena los datos completos en background.
+  const instantProfileFromSession = (sessionUser) => ({
+    id: sessionUser.id,
+    email: sessionUser.email,
+    full_name: sessionUser.user_metadata?.full_name || 'Usuario',
+    user_type: sessionUser.user_metadata?.user_type || 'client',
+    avatar_url: null
+  });
+
+  // Setea el perfil al instante y lo refresca en background con la DB.
+  const setProfileFromSession = (sessionUser) => {
+    setUser(instantProfileFromSession(sessionUser));
+    getProfileWithTimeout(sessionUser).then((profile) => {
+      if (isMountedRef.current) setUser(profile);
+    });
+  };
 
   // Fetch complete user profile from the database with a timeout.
   // NEVER rejects: if the DB is slow (Supabase cold start) or errors,
   // it falls back to the session metadata so the user is never logged out
   // just because the profile query was slow.
   const getProfileWithTimeout = async (sessionUser) => {
-    const fallback = {
-      id: sessionUser.id,
-      email: sessionUser.email,
-      full_name: sessionUser.user_metadata?.full_name || 'Usuario',
-      user_type: sessionUser.user_metadata?.user_type || 'client',
-      avatar_url: null
-    };
+    const fallback = instantProfileFromSession(sessionUser);
 
     try {
       return await Promise.race([
@@ -40,13 +56,7 @@ export function AuthProvider({ children }) {
   // IMPORTANT: always returns a user object — never null — so the app never
   // redirects to login when the session is valid but the DB query is slow.
   const getProfile = async (sessionUser) => {
-    const fallback = {
-      id: sessionUser.id,
-      email: sessionUser.email,
-      full_name: sessionUser.user_metadata?.full_name || 'Usuario',
-      user_type: sessionUser.user_metadata?.user_type || 'client',
-      avatar_url: null
-    };
+    const fallback = instantProfileFromSession(sessionUser);
 
     try {
       const { data, error } = await supabase
@@ -108,8 +118,9 @@ export function AuthProvider({ children }) {
         if (error) throw error;
 
         if (data?.session?.user && isMounted) {
-          const profile = await getProfileWithTimeout(data.session.user);
-          if (isMounted) setUser(profile);
+          // Render al instante con el perfil del metadata (localStorage, sin red).
+          // El perfil completo de la DB se rellena en background cuando responde.
+          setProfileFromSession(data.session.user);
         } else if (isMounted) {
           setUser(null);
         }
@@ -157,8 +168,7 @@ export function AuthProvider({ children }) {
 
       try {
         if (session?.user && isMounted) {
-          const profile = await getProfileWithTimeout(session.user);
-          if (isMounted) setUser(profile);
+          setProfileFromSession(session.user);
         } else if (isMounted) {
           setUser(null);
         }
