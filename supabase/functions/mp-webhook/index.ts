@@ -128,12 +128,16 @@ serve(async (req) => {
       return new Response('Config error', { status: 500 })
     }
 
-    const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
+    // Advanced Payments (split/escrow) notifican con topic=advanced_payments.
+    // Su external_reference está en el advanced payment, no en el pago hijo.
+    const isAdvanced = topic === 'advanced_payments'
+    const mpRes = await fetch(
+      `https://api.mercadopago.com/v1/${isAdvanced ? `advanced_payments/${paymentId}` : `payments/${paymentId}`}`,
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    )
 
     if (!mpRes.ok) {
-      console.error('Failed to fetch payment from MP:', await mpRes.text())
+      console.error('Failed to fetch resource from MP:', await mpRes.text())
       return new Response('ok', { status: 200 })
     }
 
@@ -159,7 +163,8 @@ serve(async (req) => {
       .from('bookings')
       .update({
         status: 'paid_escrow',
-        mp_payment_id: String(paymentId),
+        mp_advanced_payment_id: isAdvanced ? String(payment.id) : undefined,
+        mp_payment_id: String(isAdvanced ? payment.payments?.[0]?.id ?? paymentId : paymentId),
         mp_payment_status: 'approved',
         updated_at: new Date().toISOString(),
       })

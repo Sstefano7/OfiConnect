@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 
 import { detectContactInfo } from '../lib/contactFilter';
+import { releaseBookingPayment } from '../services/mercadopago';
 import BrandLoader from '../components/BrandLoader';
 
 export default function ChatPage() {
@@ -487,8 +488,13 @@ export default function ChatPage() {
     }
   };
 
-  const updateBookingStatus = async (bookingId, newStatus, systemMessageText) => {
+  const updateBookingStatus = async (bookingId, newStatus, systemMessageText, opts = {}) => {
     try {
+      // Liberar escrow real cuando el cliente confirma el trabajo
+      if (newStatus === 'completed_by_client' && opts.releasePayment) {
+        await releaseBookingPayment({ bookingId });
+      }
+
       // 1. Actualizar DB
       const { error: err1 } = await supabase
         .from('bookings')
@@ -691,7 +697,7 @@ export default function ChatPage() {
                         <button
                           className="btn btn-primary btn-sm btn-block"
                           style={{ background: 'var(--green)', borderColor: 'var(--green)' }}
-                          onClick={() => updateBookingStatus(quoteData.booking_id, 'completed_by_client', '👍 El cliente confirmó el trabajo. Pago liberado.')}
+                          onClick={() => updateBookingStatus(quoteData.booking_id, 'released', '👍 El cliente confirmó el trabajo. Pago liberado.', { releasePayment: true })}
                         >
                           👍 Confirmar trabajo y liberar pago
                         </button>

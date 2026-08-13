@@ -7,6 +7,7 @@ import ReviewModal from '../components/ReviewModal';
 import DisputeModal from '../components/DisputeModal';
 import ClientRiskBadge from '../components/ClientRiskBadge';
 import BrandLoader from '../components/BrandLoader';
+import { releaseBookingPayment } from '../services/mercadopago';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -528,16 +529,22 @@ export default function BookingsListPage() {
     }
   };
 
-  const handleAction = async (bookingId, newStatus) => {
+  const handleAction = async (bookingId, newStatus, providerId) => {
     setProcessing(bookingId);
     try {
-      await supabase.from('bookings')
-        .update({ status: newStatus, updated_at: new Date().toISOString() })
-        .eq('id', bookingId);
+      // Liberar escrow real cuando el cliente confirma la finalización
+      if (newStatus === 'released') {
+        await releaseBookingPayment({ bookingId });
+      } else {
+        await supabase.from('bookings')
+          .update({ status: newStatus, updated_at: new Date().toISOString() })
+          .eq('id', bookingId);
+      }
 
       setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: newStatus } : b));
     } catch (err) {
       console.error(err);
+      alert('Error: ' + err.message);
     } finally {
       setProcessing(null);
     }
@@ -815,7 +822,7 @@ export default function BookingsListPage() {
                             💳 Pagar señal pendiente
                           </button>
                         )}
-                        {!isProvider && ['paid_escrow', 'in_progress', 'completed_by_provider'].includes(booking.status) && (
+                        {!isProvider && ['completed_by_provider'].includes(booking.status) && (
                           <button
                             className="btn btn-primary btn-sm"
                             onClick={() => handleAction(booking.id, 'released', booking.provider_id)}

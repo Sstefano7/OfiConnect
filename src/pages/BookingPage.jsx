@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +14,12 @@ export default function BookingPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+
+  const brickContainerRef = useRef(null);
+  const brickControllerRef = useRef(null);
+
+  const publicKey = import.meta.env.VITE_MP_PUBLIC_KEY;
 
   useEffect(() => {
     const fetchBooking = async () => {
@@ -49,26 +55,82 @@ export default function BookingPage() {
     fetchBooking();
   }, [bookingId, user?.id]);
 
-  const handlePayFull = async () => {
-    if (!booking) return;
-    setSubmitting(true);
-    setError('');
+  // Montar el CardPaymentBrick cuando el booking está listo y pendiente de pago
+  useEffect(() => {
+    const buildBrick = async () => {
+      if (!booking || booking.status !== 'pending_payment' || !publicKey) return;
+      if (!window.MercadoPago) {
+        setError('No se pudo cargar el SDK de Mercado Pago. Reintentá en unos segundos.');
+        return;
+      }
 
-    try {
-      const preference = await createPaymentPreference({ bookingId: booking.id });
-      window.location.href = preference.init_point;
-    } catch (err) {
-      console.error('Error procesando pago:', err);
-      setError(err.message || 'Error al conectar con Mercado Pago. Intentá de nuevo.');
-      setSubmitting(false);
-    }
-  };
+      try {
+        const mp = new window.MercadoPago(publicKey);
+        const bricksBuilder = mp.bricks();
+
+        if (brickControllerRef.current) {
+          try { await brickControllerRef.current.unmount(); } catch { }
+        }
+
+        const controller = await bricksBuilder.create('cardPayment', brickContainerRef.current, {
+          initialization: {
+            amount: Number(booking.agreed_amount),
+          },
+          callbacks: {
+            onReady: () => { },
+            onSubmit: async ({ token, payment_method_id }) => {
+              setSubmitting(true);
+              setError('');
+              try {
+                const result = await createPaymentPreference({
+                  bookingId: booking.id,
+                  token,
+                  paymentMethodId: payment_method_id,
+                });
+                setSuccess(true);
+              } catch (err) {
+                console.error('Error procesando pago:', err);
+                setError(err.message || 'Error al procesar el pago. Intentá de nuevo.');
+              } finally {
+                setSubmitting(false);
+              }
+            },
+            onError: (err) => {
+              console.error('Brick error:', err);
+              setError('Hubo un error en el formulario de pago.');
+            },
+          },
+          customization: {
+            visual: {
+              style: {
+                theme: 'default',
+              },
+            },
+          },
+        });
+
+        brickControllerRef.current = controller;
+      } catch (err) {
+        console.error('Error building brick:', err);
+        setError('No se pudo inicializar el pago. Recargá la página e intentá de nuevo.');
+      }
+    };
+
+    buildBrick();
+
+    return () => {
+      if (brickControllerRef.current) {
+        brickControllerRef.current.unmount().catch(() => { });
+        brickControllerRef.current = null;
+      }
+    };
+  }, [booking?.id, booking?.status]);
 
   if (loading) {
     return <BrandLoader />;
   }
 
-  if (error || !booking) {
+  if (error && !booking) {
     return (
       <div className="empty-state">
         <span className="empty-icon">⚠️</span>
@@ -78,6 +140,8 @@ export default function BookingPage() {
       </div>
     );
   }
+
+  if (!booking) return null;
 
   const total = booking.agreed_amount;
   const commission = calcCommission(total);
@@ -150,19 +214,27 @@ export default function BookingPage() {
         </div>
       )}
 
-      {booking.status === 'pending_payment' ? (
-        <button
-          onClick={handlePayFull}
-          disabled={submitting}
-          className="btn btn-primary btn-lg btn-block"
-          style={{ background: 'linear-gradient(135deg, var(--orange), #e55a20)', padding: '16px', fontSize: '1.1rem', border: 'none' }}
-        >
-          {submitting ? (
-            <span className="spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
-          ) : (
-            `💳 Pagar $${total.toLocaleString('es-AR')} con Mercado Pago`
+      {success ? (
+        <div className="success-alert" style={{ marginBottom: 'var(--space-lg)', padding: '20px', textAlign: 'center' }}>
+          <div style={{ fontSize: '2.5rem', marginBottom: '8px' }}>✅</div>
+          <strong>¡Pago aprobado!</strong>
+          <p style={{ marginTop: 8, color: 'var(--text-secondary)' }}>
+            El pago quedó retenido de forma segura. Cuando el trabajo esté completo, confirmalo para liberar el dinero al prestador.
+          </p>
+          <button className="btn btn-primary btn-lg" style={{ marginTop: 'var(--space-lg)' }} onClick={() => navigate('/chat')}>
+            Volver a Mis Chats
+          </button>
+        </div>
+      ) : booking.status === 'pending_payment' ? (
+        <>
+          <div ref={brickContainerRef} />
+          {submitting && (
+            <div style={{ textAlign: 'center', marginTop: 'var(--space-lg)' }}>
+              <span className="spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
+              <p style={{ color: 'var(--text-tertiary)', fontSize: '0.85rem', marginTop: 8 }}>Procesando pago…</p>
+            </div>
           )}
-        </button>
+        </>
       ) : (
         <button className="btn btn-secondary btn-lg btn-block" disabled>
           El pago ya fue procesado

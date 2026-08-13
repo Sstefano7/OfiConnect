@@ -2,6 +2,22 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+// Crea un Advanced Payment (Split de Pagos 1:1 / escrow real).
+// El marketplace (OfiConnect) es el collector: cobra el 100% al cliente
+// y RETAINE los fondos (money_release_date futura) hasta que el cliente
+// confirme el trabajo (ahí mp-release los libera al prestador vía API).
+//
+// Flujo:
+//   - El frontend tokeniza la tarjeta con Checkout Bricks (CardPaymentBrick)
+//     usando la PUBLIC_KEY del marketplace.
+//   - Llama a esta función con { bookingId, token, paymentMethodId }.
+//   - Acá creamos el Advanced Payment con el access_token del MARKETPLACE
+//     y un disbursement hacia el prestador (collector_id de mp_links),
+//     con application_fee = comisión de OfiConnect.
+//
+// IMPORTANTE: la app de MP debe estar creada con el modelo "Marketplace"
+// y tener el producto Advanced Payments / Split habilitado.
+
 const ALLOWED_ORIGINS = [
   Deno.env.get('ORIGIN_URL') || 'https://oficonnect.vercel.app',
   'http://localhost:5173',
@@ -51,9 +67,10 @@ serve(async (req) => {
       })
     }
 
-    const { bookingId } = await req.json()
-    if (!bookingId) {
-      return new Response(JSON.stringify({ error: 'bookingId requerido' }), {
+    const body = await req.json()
+    const { bookingId, token, paymentMethodId } = body
+    if (!bookingId || !token || !paymentMethodId) {
+      return new Response(JSON.stringify({ error: 'Faltan datos del pago (bookingId, token, paymentMethodId)' }), {
         status: 400,
         headers: { ...headers, 'Content-Type': 'application/json' },
       })
@@ -62,8 +79,8 @@ serve(async (req) => {
     const { data: booking, error: bookingError } = await supabaseClient
       .from('bookings')
       .select(`
-        id, description, agreed_amount, client_id, status,
-        providers:provider_id ( id, profiles ( full_name ) )
+        id, description, agreed_amount, client_id, status, provider_id,
+        providers ( id, profiles ( full_name ) )
       `)
       .eq('id', bookingId)
       .eq('client_id', user.id)
@@ -79,10 +96,31 @@ serve(async (req) => {
     }
 
     const accessToken = Deno.env.get('MP_ACCESS_TOKEN')
-    if (!accessToken) {
+    const appId = Deno.env.get('MP_APP_ID')
+    if (!accessToken || !appId) {
       return new Response(
         JSON.stringify({ error: 'Configuración de pagos incompleta en el servidor.' }),
         { status: 500, headers: { ...headers, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    // ── El prestador debe tener su cuenta MP vinculada (mp_links) ──
+    // Usamos service_role porque mp_links no es legible por el cliente.
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    )
+
+    const { data: mpLink, error: linkError } = await supabaseAdmin
+      .from('mp_links')
+      .select('mp_user_id, access_token')
+      .eq('provider_id', booking.provider_id)
+      .single()
+
+    if (linkError || !mpLink || !mpLink.mp_user_id) {
+      return new Response(
+        JSON.stringify({ error: 'El prestador aún no vinculó su cuenta de MercadoPago para recibir el pago.' }),
+        { status: 400, headers: { ...headers, 'Content-Type': 'application/json' } }
       )
     }
 
@@ -92,42 +130,47 @@ serve(async (req) => {
     const providerName = (providerData as any)?.profiles?.full_name || 'Prestador'
     const totalAmount = Number(booking.agreed_amount)
     const commissionAmount = Math.round(totalAmount * COMMISSION_RATE)
+    const payoutAmount = totalAmount - commissionAmount
 
-    // Save commission amount in the booking
+    // Guardar comisión calculada
     await supabaseClient
       .from('bookings')
       .update({ commission_amount: commissionAmount })
       .eq('id', booking.id)
 
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
-    const webhookUrl = `${supabaseUrl}/functions/v1/mp-webhook`
+    // money_release_date FUTURA => MP retiene los fondos (escrow).
+    // Se libera antes cuando el cliente confirma (mp-release).
+    const releaseDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) // 1 año
+      .toISOString()
 
     const mpBody = {
-      items: [
+      application_id: appId,
+      external_reference: booking.id,
+      description: `Pago completo - ${providerName}`,
+      binary_mode: true,
+      capture: true,
+      payments: [
         {
-          id: booking.id,
-          title: `Pago completo - ${providerName}`,
+          payment_method_id: paymentMethodId,
+          token,
+          transaction_amount: totalAmount,
+          installments: 1,
           description: booking.description,
-          quantity: 1,
-          unit_price: totalAmount,
-          currency_id: 'ARS',
         },
       ],
-      back_urls: {
-        success: `${origin}/payment-result?status=success&booking=${booking.id}`,
-        failure: `${origin}/payment-result?status=failure&booking=${booking.id}`,
-        pending: `${origin}/payment-result?status=pending&booking=${booking.id}`,
-      },
-      notification_url: webhookUrl,
-      external_reference: booking.id,
-      statement_descriptor: 'OfiConnect',
-      // NOTA: marketplace_fee NO se envía. Requiere que la app esté configurada
-      // como marketplace en MercadoPago; sin eso, la preferencia se crea pero el
-      // pago falla al procesarse ("no pudimos" en el checkout). La comisión se
-      // registra en commission_amount (DB) y se liquida por otro mecanismo.
+      payer: { email: user.email },
+      disbursements: [
+        {
+          collector_id: Number(mpLink.mp_user_id),
+          amount: payoutAmount,
+          external_reference: booking.id,
+          application_fee: commissionAmount,
+          money_release_date: releaseDate,
+        },
+      ],
     }
 
-    const mpRes = await fetch('https://api.mercadopago.com/checkout/preferences', {
+    const mpRes = await fetch('https://api.mercadopago.com/v1/advanced_payments', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${accessToken}`,
@@ -136,23 +179,32 @@ serve(async (req) => {
       body: JSON.stringify(mpBody),
     })
 
+    const mpResponse = await mpRes.json()
+
     if (!mpRes.ok) {
-      const err = await mpRes.json()
-      throw new Error(err.message || 'Error al crear preferencia en MercadoPago')
+      console.error('MP advanced payment error:', JSON.stringify(mpResponse))
+      const errMsg = mpResponse.message || mpResponse.error || 'Error al procesar el pago en MercadoPago'
+      return new Response(JSON.stringify({ error: errMsg }), {
+        status: 502,
+        headers: { ...headers, 'Content-Type': 'application/json' },
+      })
     }
 
-    const preference = await mpRes.json()
-
+    // Guardar el id del advanced payment para la liberación posterior
     await supabaseClient
       .from('bookings')
-      .update({ mp_preference_id: preference.id })
+      .update({
+        mp_advanced_payment_id: String(mpResponse.id),
+        mp_payment_id: String(mpResponse.payments?.[0]?.id ?? ''),
+        mp_payment_status: mpResponse.status || 'pending',
+      })
       .eq('id', booking.id)
 
     return new Response(
       JSON.stringify({
-        id: preference.id,
-        init_point: preference.init_point,
-        sandbox_init_point: preference.sandbox_init_point,
+        id: mpResponse.id,
+        status: mpResponse.status,
+        status_detail: mpResponse.status_detail,
       }),
       { headers: { ...headers, 'Content-Type': 'application/json' } }
     )
