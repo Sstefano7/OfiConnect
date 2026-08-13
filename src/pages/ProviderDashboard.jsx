@@ -3,6 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import StarRating from '../components/StarRating';
 import MapView from '../components/MapView';
+import { getMpLink, getMpOauthUrl, refreshMpLink } from '../services/mpLink';
 
 export default function ProviderDashboard() {
   const { user, updateUser } = useAuth();
@@ -34,6 +35,9 @@ export default function ProviderDashboard() {
   const [loading, setLoading] = useState(true);
   const [isGeocoding, setIsGeocoding] = useState(false);
   const [isGettingGPS, setIsGettingGPS] = useState(false);
+  const [mpLink, setMpLink] = useState(null);
+  const [mpLinking, setMpLinking] = useState(false);
+  const [mpRefreshing, setMpRefreshing] = useState(false);
 
   useEffect(() => {
     const fetchCategories = async () => {
@@ -88,6 +92,46 @@ export default function ProviderDashboard() {
     };
     fetchProviderData();
   }, [user]);
+
+  useEffect(() => {
+    const fetchMpLink = async () => {
+      if (!user) return;
+      try {
+        const link = await getMpLink(user.id);
+        setMpLink(link);
+      } catch (err) {
+        console.error('Error fetching MP link:', err);
+      }
+    };
+    fetchMpLink();
+  }, [user]);
+
+  const handleConnectMp = async () => {
+    setMpLinking(true);
+    try {
+      const authUrl = await getMpOauthUrl();
+      window.location.href = authUrl;
+    } catch (err) {
+      console.error('Error obteniendo URL OAuth:', err);
+      showNotification('❌ ' + err.message);
+      setMpLinking(false);
+    }
+  };
+
+  const handleRefreshMp = async () => {
+    setMpRefreshing(true);
+    try {
+      await refreshMpLink();
+      const link = await getMpLink(user.id);
+      setMpLink(link);
+      showNotification('✅ Vinculación renovada correctamente');
+    } catch (err) {
+      console.error('Error renovando MP link:', err);
+      showNotification('❌ ' + err.message);
+    } finally {
+      setMpRefreshing(false);
+    }
+  };
 
   // Reverse geocoding on load if we have lat/lng
   useEffect(() => {
@@ -398,6 +442,57 @@ export default function ProviderDashboard() {
           >
             {profile.is_available ? '● Disponible' : '○ No disponible'}
           </button>
+        </div>
+      </div>
+
+      {/* MercadoPago Payout Account */}
+      <div className="card" style={{ marginBottom: 'var(--space-xl)', padding: 'var(--space-lg)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-md)', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 240 }}>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: '4px' }}>💳 Cuenta de cobro (MercadoPago)</h3>
+            <p style={{ color: 'var(--text-tertiary)', fontSize: '0.9rem' }}>
+              Vinculá tu cuenta de MercadoPago para recibir el pago de tus trabajos cuando el cliente confirme.
+            </p>
+            {mpLink ? (
+              <>
+                <p style={{ color: 'var(--green)', fontSize: '0.9rem', marginTop: 'var(--space-sm)' }}>
+                  ✅ Cuenta vinculada{mpLink.mp_email ? `: ${mpLink.mp_email}` : ''}
+                </p>
+                <p style={{ color: 'var(--text-tertiary)', fontSize: '0.8rem', marginTop: 2 }}>
+                  ID MercadoPago: {mpLink.mp_user_id}
+                </p>
+                <p style={{ color: 'var(--text-tertiary)', fontSize: '0.8rem', marginTop: 2 }}>
+                  Última actualización: {mpLink.updated_at ? new Date(mpLink.updated_at).toLocaleDateString('es-AR') : '—'}
+                </p>
+              </>
+            ) : (
+              <p style={{ color: 'var(--yellow)', fontSize: '0.9rem', marginTop: 'var(--space-sm)' }}>
+                ⚠️ Aún no vinculaste una cuenta de MercadoPago.
+              </p>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-sm)', alignItems: 'flex-end' }}>
+            {!mpLink && (
+              <button
+                className="btn btn-primary"
+                onClick={handleConnectMp}
+                disabled={mpLinking}
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                {mpLinking ? '⏳ Conectando...' : '🔗 Conectar MercadoPago'}
+              </button>
+            )}
+            {mpLink && (
+              <button
+                className="btn btn-secondary"
+                onClick={handleRefreshMp}
+                disabled={mpRefreshing}
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                {mpRefreshing ? '⏳ Renovando...' : '🔄 Renovar vinculación'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
