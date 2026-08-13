@@ -347,6 +347,31 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  // Convierte una cuenta de cliente a prestador: actualiza el rol en profiles
+  // y crea la fila en providers (requiere la policy INSERT de 008_become_provider.sql).
+  const becomeProvider = useCallback(async () => {
+    const currentUser = userRef.current;
+    if (!currentUser) return { success: false, error: 'Sin sesión' };
+    try {
+      const { error: profileError } = await supabase
+        .from('profiles')
+        .update({ user_type: 'provider' })
+        .eq('id', currentUser.id);
+      if (profileError) throw profileError;
+
+      const { error: providerError } = await supabase
+        .from('providers')
+        .insert({ id: currentUser.id });
+      if (providerError) throw providerError;
+
+      setUser(prev => ({ ...prev, user_type: 'provider' }));
+      return { success: true };
+    } catch (err) {
+      console.error('Error becoming provider:', err);
+      return { success: false, error: err.message };
+    }
+  }, []);
+
   const clearError = useCallback(() => setError(null), []);
 
   const stableUser = useMemo(() => user, [
@@ -367,6 +392,7 @@ export function AuthProvider({ children }) {
     logout,
     clearError,
     updateUser,
+    becomeProvider,
     totalUnread,
     connectionSlow,
   }), [
@@ -379,6 +405,7 @@ export function AuthProvider({ children }) {
     logout,
     clearError,
     updateUser,
+    becomeProvider,
     totalUnread,
     connectionSlow,
   ]);

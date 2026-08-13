@@ -5,13 +5,14 @@ import { supabase } from '../lib/supabase';
 import { getInstallPrompt, clearInstallPrompt } from '../main';
 
 export default function Layout() {
-  const { user, logout, totalUnread } = useAuth();
+  const { user, logout, becomeProvider, totalUnread } = useAuth();
   const navigate = useNavigate();
   const isProvider = user?.user_type === 'provider';
   const [isAdmin, setIsAdmin] = useState(false);
   
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [showInstall, setShowInstall] = useState(false);
+  const [becomingProvider, setBecomingProvider] = useState(false);
   const dropdownRef = useRef(null);
   const [installDismissed, setInstallDismissed] = useState(
     localStorage.getItem('install_dismissed') === 'true'
@@ -49,6 +50,23 @@ export default function Layout() {
     setIsMenuOpen(false);
     await logout();
     navigate('/login');
+  };
+
+  const handleBecomeProvider = async () => {
+    if (becomingProvider) return;
+    setBecomingProvider(true);
+    try {
+      const result = await becomeProvider();
+      if (result?.success) {
+        setIsMenuOpen(false);
+        navigate('/onboarding');
+      } else {
+        console.error('becomeProvider falló:', result?.error);
+        alert(result?.error || 'No se pudo convertir tu cuenta. Intentá de nuevo.');
+      }
+    } finally {
+      setBecomingProvider(false);
+    }
   };
 
   useEffect(() => {
@@ -149,6 +167,16 @@ export default function Layout() {
                 {isProvider && (
                   <button onClick={() => { setIsMenuOpen(false); navigate('/mi-perfil'); }} className="user-dropdown-item">
                     🛠️ Mi Perfil
+                  </button>
+                )}
+                {!isProvider && !isAdmin && (
+                  <button
+                    onClick={handleBecomeProvider}
+                    className="user-dropdown-item"
+                    disabled={becomingProvider}
+                    style={{ color: 'var(--orange)' }}
+                  >
+                    {becomingProvider ? 'Convirtiendo...' : '🛠️ Conviértete en prestador'}
                   </button>
                 )}
                 <button onClick={handleLogout} className="user-dropdown-item" style={{ color: 'var(--red)' }}>
