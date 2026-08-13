@@ -12,12 +12,28 @@ export function AuthProvider({ children }) {
 
   const PROFILE_TIMEOUT = 8000; // ms — si getProfile excede esto, usa fallback
 
+  // Fetch complete user profile from the database with a timeout.
+  // NEVER rejects: if the DB is slow (Supabase cold start) or errors,
+  // it falls back to the session metadata so the user is never logged out
+  // just because the profile query was slow.
   const getProfileWithTimeout = async (sessionUser) => {
-    const result = await Promise.race([
-      getProfile(sessionUser),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('getProfile timeout')), PROFILE_TIMEOUT)),
-    ]);
-    return result;
+    const fallback = {
+      id: sessionUser.id,
+      email: sessionUser.email,
+      full_name: sessionUser.user_metadata?.full_name || 'Usuario',
+      user_type: sessionUser.user_metadata?.user_type || 'client',
+      avatar_url: null
+    };
+
+    try {
+      return await Promise.race([
+        getProfile(sessionUser),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('getProfile timeout')), PROFILE_TIMEOUT)),
+      ]);
+    } catch (err) {
+      console.warn('getProfile fallback (timeout/error):', err.message);
+      return fallback;
+    }
   };
 
   // Fetch complete user profile from the database.
@@ -112,6 +128,26 @@ export function AuthProvider({ children }) {
 
     setupAuth();
 
+    // Cuando la pestaña vuelve a primer plano, refrescamos la sesión explícitamente.
+    // En background los timers se congelan (autoRefreshToken pierde la ventana),
+    // así que al volver re-negociamos el refresh token mientras haya red.
+    const onVisibilityChange = async () => {
+      if (document.visibilityState !== 'visible' || !isMounted) return;
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (data?.session && isMounted) {
+          const expiresAt = data.session.expires_at ? data.session.expires_at * 1000 : 0;
+          if (expiresAt - Date.now() < 120000) {
+            await supabase.auth.refreshSession();
+          }
+        }
+      } catch (err) {
+        // Transient network error — no matar la sesión, el próximo refocus reintenta.
+        console.warn('Refocus refresh skipped:', err.message);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       // Ignoramos INITIAL_SESSION porque setupAuth ya lo maneja
       if (event === 'INITIAL_SESSION') return;
@@ -136,6 +172,7 @@ export function AuthProvider({ children }) {
 
     return () => {
       isMounted = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       clearTimeout(authTimeout);
       clearTimeout(slowTimeout);
       subscription?.unsubscribe();

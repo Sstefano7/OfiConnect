@@ -314,6 +314,44 @@ export default function ChatPage() {
     };
   }, [activeChatId, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Fallback: si el realtime no está activo (tablas sin publicación), polleamos
+  // mensajes cada 7s para que el chat se actualice solo sin salir y reentrar.
+  useEffect(() => {
+    if (!activeChatId || !user) return;
+
+    const pollMessages = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('messages')
+          .select('id, sender_id, text, created_at')
+          .eq('conversation_id', activeChatId)
+          .order('created_at', { ascending: true });
+        if (error) throw error;
+
+        setMessages(prev => {
+          const existingIds = new Set(prev.map(m => m.id));
+          const incoming = (data || []).map(m => ({
+            id: m.id,
+            sender: m.sender_id === user.id ? 'me' : 'other',
+            text: m.text,
+            time: new Date(m.created_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
+          }));
+          const merged = [...prev];
+          let added = false;
+          incoming.forEach(m => {
+            if (!existingIds.has(m.id)) { merged.push(m); added = true; }
+          });
+          return added ? merged : prev;
+        });
+      } catch (err) {
+        console.warn('Chat poll fallback:', err.message);
+      }
+    };
+
+    const interval = setInterval(pollMessages, 7000);
+    return () => { clearInterval(interval); };
+  }, [activeChatId, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Auto-scroll al último mensaje
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
