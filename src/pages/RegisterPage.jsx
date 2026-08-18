@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import TurnstileWidget from '../components/TurnstileWidget';
+import CaptchaGate from '../components/CaptchaGate';
 import Seo from '../components/Seo';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -19,9 +19,17 @@ export default function RegisterPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [captchaToken, setCaptchaToken] = useState(null);
+  const [captchaPassed, setCaptchaPassed] = useState(false);
 
   const { register, error, clearError } = useAuth();
   const navigate = useNavigate();
+
+  const handleCaptchaVerified = useCallback((token) => {
+    if (token) {
+      setCaptchaToken(token);
+      setCaptchaPassed(true);
+    }
+  }, []);
 
   const handleChange = (e) => {
     setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
@@ -53,6 +61,7 @@ export default function RegisterPage() {
       if (!captchaData.success) {
         setLocalError('Verificación de seguridad fallada. Intentá de nuevo.');
         setCaptchaToken(null);
+        setCaptchaPassed(false);
         return;
       }
     }
@@ -136,6 +145,7 @@ export default function RegisterPage() {
           </div>
         )}
 
+        <CaptchaGate passed={captchaPassed} onVerified={handleCaptchaVerified}>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label className="form-label">¿Cómo querés usar OfiConnect?</label>
@@ -202,8 +212,6 @@ export default function RegisterPage() {
             />
           </div>
 
-          <TurnstileWidget onVerify={setCaptchaToken} />
-
           <div className="form-group" style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginTop: '10px', marginBottom: '20px' }}>
             <input
               type="checkbox"
@@ -235,6 +243,7 @@ export default function RegisterPage() {
             {localLoading ? <span className="spinner" style={{ width: 20, height: 20, borderWidth: 2 }}></span> : 'Crear Cuenta'}
           </button>
         </form>
+        </CaptchaGate>
 
         <div className="auth-footer">
           ¿Ya tenés cuenta? <Link to="/login">Iniciá Sesión</Link>

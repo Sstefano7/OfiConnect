@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import TurnstileWidget from '../components/TurnstileWidget';
+import CaptchaGate from '../components/CaptchaGate';
 import Seo from '../components/Seo';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -12,11 +12,19 @@ export default function LoginPage() {
   const [localLoading, setLocalLoading] = useState(false);
   const [localError, setLocalError] = useState(null);
   const [captchaToken, setCaptchaToken] = useState(null);
+  const [captchaPassed, setCaptchaPassed] = useState(false);
   const { login, loginWithGoogle, error, clearError, user } = useAuth();
 
   useEffect(() => {
     if (user) setLocalLoading(false);
   }, [user]);
+
+  const handleCaptchaVerified = useCallback((token) => {
+    if (token) {
+      setCaptchaToken(token);
+      setCaptchaPassed(true);
+    }
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -38,6 +46,7 @@ export default function LoginPage() {
       if (!captchaData.success) {
         setLocalError('Verificación de seguridad fallada. Intentá de nuevo.');
         setCaptchaToken(null);
+        setCaptchaPassed(false);
         return;
       }
     }
@@ -96,6 +105,7 @@ export default function LoginPage() {
           background: 'rgba(18,18,18,0.8)',
           backdropFilter: 'blur(12px)',
         }}>
+          <CaptchaGate passed={captchaPassed} onVerified={handleCaptchaVerified}>
           {/* Welcome message */}
           <div style={{ marginBottom: 'var(--space-lg)' }}>
             <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: 4 }}>
@@ -117,7 +127,6 @@ export default function LoginPage() {
 
           {/* Form */}
           <form onSubmit={handleSubmit}>
-            <TurnstileWidget onVerify={setCaptchaToken} />
             <div className="form-group">
               <label className="form-label">📧 Email</label>
               <input
@@ -230,7 +239,8 @@ export default function LoginPage() {
               Crear cuenta
             </Link>
           </div>
-        </div>
+        </CaptchaGate>
+      </div>
 
         {/* Security footer */}
         <div style={{ textAlign: 'center', marginTop: 'var(--space-lg)', color: 'var(--text-tertiary)', fontSize: '0.78rem' }}>
