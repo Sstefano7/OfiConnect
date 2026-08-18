@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
-import { createPaymentPreference, calcCommission, calcProviderPayout } from '../services/mercadopago';
+import { createPaymentPreference, createCardPayment, calcCommission, calcProviderPayout } from '../services/mercadopago';
 import BrandLoader from '../components/BrandLoader';
 
 function ensureMpSdk() {
@@ -75,7 +75,7 @@ export default function BookingPage() {
     fetchBooking();
   }, [bookingId, user?.id]);
 
-  // Montar el CardPaymentBrick cuando el booking está listo y pendiente de pago
+  // Montar el PaymentBrick (tarjeta + Pagar con Mercado Pago) cuando el booking está listo y pendiente de pago
   useEffect(() => {
     const buildBrick = async () => {
       if (!booking || booking.status !== 'pending_payment') return;
@@ -93,6 +93,11 @@ export default function BookingPage() {
       }
 
       try {
+        const { preferenceId } = await createPaymentPreference({ bookingId: booking.id });
+        if (!preferenceId) {
+          throw new Error('No se pudo crear la preferencia de pago.');
+        }
+
         const mp = new window.MercadoPago(publicKey);
         const bricksBuilder = mp.bricks();
 
@@ -100,34 +105,35 @@ export default function BookingPage() {
           try { await brickControllerRef.current.unmount(); } catch { }
         }
 
-        const controller = await bricksBuilder.create('cardPayment', 'card-payment-brick', {
+        const controller = await bricksBuilder.create('payment', 'payment-brick', {
           initialization: {
             amount: Number(booking.agreed_amount),
+            preferenceId,
+            payer: { email: user?.email },
           },
           callbacks: {
             onReady: () => { },
-            onSubmit: async ({ token, payment_method_id }) => {
-              setSubmitting(true);
-              setError('');
-              try {
-                const result = await createPaymentPreference({
-                  bookingId: booking.id,
-                  token,
-                  paymentMethodId: payment_method_id,
-                });
-                if (result?.status === 'approved') {
-                  setSuccess(true);
-                } else if (result?.status === 'pending' || result?.status === 'in_process') {
-                  navigate(`/payment-result?status=pending&booking=${booking.id}`);
-                } else {
-                  navigate(`/payment-result?status=failure&booking=${booking.id}`);
+            onSubmit: async ({ selectedPaymentMethod, formData }) => {
+              if (selectedPaymentMethod === 'credit_card' || selectedPaymentMethod === 'debit_card') {
+                setSubmitting(true);
+                setError('');
+                try {
+                  const result = await createCardPayment({ bookingId: booking.id, cardData: formData });
+                  if (result?.status === 'approved') {
+                    setSuccess(true);
+                  } else if (result?.status === 'pending' || result?.status === 'in_process') {
+                    navigate(`/payment-result?status=pending&booking=${booking.id}`);
+                  } else {
+                    navigate(`/payment-result?status=failure&booking=${booking.id}`);
+                  }
+                } catch (err) {
+                  console.error('Error procesando pago:', err);
+                  setError(err.message || 'Error al procesar el pago. Intentá de nuevo.');
+                } finally {
+                  setSubmitting(false);
                 }
-              } catch (err) {
-                console.error('Error procesando pago:', err);
-                setError(err.message || 'Error al procesar el pago. Intentá de nuevo.');
-              } finally {
-                setSubmitting(false);
               }
+              // 'wallet_purchase' redirige a Mercado Pago; el usuario vuelve vía back_urls a /payment-result.
             },
             onError: (err) => {
               console.error('Brick error:', err);
@@ -135,6 +141,11 @@ export default function BookingPage() {
             },
           },
           customization: {
+            paymentMethods: {
+              creditCard: 'all',
+              debitCard: 'all',
+              mercadoPago: 'all',
+            },
             visual: {
               style: {
                 theme: 'default',
@@ -236,9 +247,8 @@ export default function BookingPage() {
           border: '1px solid rgba(255,107,53,0.2)',
           fontSize: '0.82rem', color: 'var(--text-secondary)',
         }}>
-          🔒 El <strong>100% del pago</strong> queda retenido de forma segura en Mercado Pago
-          (modalidad escrow). El dinero se libera al prestador cuando vos confirmes
-          que el trabajo está completo, menos la comisión de OfiConnect.
+          🔒 El pago se procesa de forma segura con Mercado Pago y se acredita
+          directamente al prestador, descontando la comisión de OfiConnect.
         </div>
       </div>
 
@@ -260,7 +270,7 @@ export default function BookingPage() {
           <div style={{ fontSize: '2.5rem', marginBottom: '8px' }}>✅</div>
           <strong>¡Pago aprobado!</strong>
           <p style={{ marginTop: 8, color: 'var(--text-secondary)' }}>
-            El pago quedó retenido de forma segura. Cuando el trabajo esté completo, confirmalo para liberar el dinero al prestador.
+            El pago se acreditó y el prestador ya recibió su parte, menos la comisión de OfiConnect.
           </p>
           <button className="btn btn-primary btn-lg" style={{ marginTop: 'var(--space-lg)' }} onClick={() => navigate('/chat')}>
             Volver a Mis Chats
@@ -268,7 +278,7 @@ export default function BookingPage() {
         </div>
       ) : booking.status === 'pending_payment' ? (
         <>
-          <div id="card-payment-brick" ref={brickContainerRef} />
+          <div id="payment-brick" ref={brickContainerRef} />
           {submitting && (
             <div style={{ textAlign: 'center', marginTop: 'var(--space-lg)' }}>
               <span className="spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
