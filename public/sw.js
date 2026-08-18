@@ -1,4 +1,4 @@
-const CACHE = 'oficonnect-v3';
+const CACHE = 'oficonnect-v4';
 const NAV_CACHE = 'oficonnect-nav-v1';
 
 self.addEventListener('install', (e) => {
