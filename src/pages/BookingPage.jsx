@@ -100,7 +100,7 @@ export default function BookingPage() {
           try { await brickControllerRef.current.unmount(); } catch { }
         }
 
-        const controller = await bricksBuilder.create('cardPayment', brickContainerRef.current, {
+        const controller = await bricksBuilder.create('cardPayment', 'card-payment-brick', {
           initialization: {
             amount: Number(booking.agreed_amount),
           },
@@ -268,7 +268,7 @@ export default function BookingPage() {
         </div>
       ) : booking.status === 'pending_payment' ? (
         <>
-          <div ref={brickContainerRef} />
+          <div id="card-payment-brick" ref={brickContainerRef} />
           {submitting && (
             <div style={{ textAlign: 'center', marginTop: 'var(--space-lg)' }}>
               <span className="spinner" style={{ width: 24, height: 24, borderWidth: 3 }} />
