@@ -5,6 +5,25 @@ import { useAuth } from '../context/AuthContext';
 import { createPaymentPreference, calcCommission, calcProviderPayout } from '../services/mercadopago';
 import BrandLoader from '../components/BrandLoader';
 
+function ensureMpSdk() {
+  return new Promise((resolve, reject) => {
+    if (window.MercadoPago) return resolve();
+    const script = document.createElement('script');
+    script.src = 'https://sdk.mercadopago.com/js/v2';
+    script.async = true;
+    let settled = false;
+    const done = (ok) => {
+      if (!settled) {
+        settled = true;
+        ok ? resolve() : reject(new Error('No se pudo cargar el SDK de Mercado Pago.'));
+      }
+    };
+    script.addEventListener('load', () => done(true));
+    script.addEventListener('error', () => done(false));
+    document.head.appendChild(script);
+  });
+}
+
 export default function BookingPage() {
   const { bookingId } = useParams();
   const navigate = useNavigate();
@@ -15,6 +34,7 @@ export default function BookingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
 
   const brickContainerRef = useRef(null);
   const brickControllerRef = useRef(null);
@@ -58,8 +78,16 @@ export default function BookingPage() {
   // Montar el CardPaymentBrick cuando el booking está listo y pendiente de pago
   useEffect(() => {
     const buildBrick = async () => {
-      if (!booking || booking.status !== 'pending_payment' || !publicKey) return;
-      if (!window.MercadoPago) {
+      if (!booking || booking.status !== 'pending_payment') return;
+      if (!publicKey) {
+        setError('Configuración de pago incompleta. Contactá a soporte para completar el pago.');
+        return;
+      }
+
+      try {
+        await ensureMpSdk();
+      } catch (err) {
+        console.error('Error cargando SDK de MercadoPago:', err);
         setError('No se pudo cargar el SDK de Mercado Pago. Reintentá en unos segundos.');
         return;
       }
@@ -87,7 +115,13 @@ export default function BookingPage() {
                   token,
                   paymentMethodId: payment_method_id,
                 });
-                setSuccess(true);
+                if (result?.status === 'approved') {
+                  setSuccess(true);
+                } else if (result?.status === 'pending' || result?.status === 'in_process') {
+                  navigate(`/payment-result?status=pending&booking=${booking.id}`);
+                } else {
+                  navigate(`/payment-result?status=failure&booking=${booking.id}`);
+                }
               } catch (err) {
                 console.error('Error procesando pago:', err);
                 setError(err.message || 'Error al procesar el pago. Intentá de nuevo.');
@@ -124,7 +158,7 @@ export default function BookingPage() {
         brickControllerRef.current = null;
       }
     };
-  }, [booking?.id, booking?.status]);
+  }, [booking?.id, booking?.status, retryKey]);
 
   if (loading) {
     return <BrandLoader />;
@@ -209,9 +243,16 @@ export default function BookingPage() {
       </div>
 
       {error && (
-        <div className="error-alert" style={{ marginBottom: 'var(--space-lg)' }}>
-          <span>⚠️</span><span>{error}</span>
-        </div>
+        <>
+          <div className="error-alert" style={{ marginBottom: 'var(--space-lg)' }}>
+            <span>⚠️</span><span>{error}</span>
+          </div>
+          {booking?.status === 'pending_payment' && !submitting && (
+            <button className="btn btn-secondary btn-block" style={{ marginBottom: 'var(--space-lg)' }} onClick={() => setRetryKey(k => k + 1)}>
+              🔄 Reintentar
+            </button>
+          )}
+        </>
       )}
 
       {success ? (

@@ -149,6 +149,7 @@ serve(async (req) => {
       description: `Pago completo - ${providerName}`,
       binary_mode: true,
       capture: true,
+      notification_url: `${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/mp-webhook`,
       payments: [
         {
           payment_method_id: paymentMethodId,
